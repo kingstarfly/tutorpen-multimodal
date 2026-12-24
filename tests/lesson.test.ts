@@ -3,6 +3,7 @@ import { demoScript } from '../src/shared/demo';
 import {
   LESSON,
   MISCONCEPTION_IDS,
+  mentionsMaths,
   checkAnswer,
   reduce,
   safeToSay,
@@ -69,6 +70,19 @@ describe('think aloud', () => {
     expect(soundsLikeSelfCorrection(text)).toBe(true);
     expect(spokenMisconceptions('It is not minus, I multiply')).toEqual([]);
     expect(spokenMisconceptions('There’s no need to add them')).toEqual([]);
+  });
+  it('does not flag sound unit reasoning or multiplying', () => {
+    for (const text of [
+      'Each quarter is 2 units so 3 units plus 3 units is 6 units',
+      'I add up the shaded parts',
+      'Take away the unshaded units and 3 units are left for Arun',
+      'I multiply the tops and multiply the bottoms',
+      'three quarters times a half',
+    ])
+      expect(spokenMisconceptions(text)).toEqual([]);
+    expect(spokenMisconceptions('I add the tops and add the bottoms')).toEqual([
+      'topsAndBottoms',
+    ]);
   });
   it('still flags the operation after an unrelated negation', () => {
     expect(spokenMisconceptions('I am not sure. I add them')).toEqual(['adds']);
@@ -150,6 +164,35 @@ describe('replay', () => {
         ev({ kind: 'answer', atMs: 40, correct: false, phase: 'retry' }),
       ]),
     ).toBe('notYet');
+    // A nudge about a spoken misconception on the retry is tutor help.
+    expect(
+      transfer([
+        ev({
+          kind: 'misconception',
+          atMs: 40,
+          phase: 'retry',
+          misconception: 'adds',
+          source: 'spoken',
+        }),
+        ev({
+          kind: 'answer',
+          atMs: 50,
+          correct: true,
+          phase: 'retry',
+          text: '1/6',
+        }),
+      ]),
+    ).toBe('withSupport');
+    expect(
+      transfer([ev({ kind: 'coaching', atMs: 40, phase: 'retry' }), right]),
+    ).toBe('withSupport');
+    // The same nudge on the first question does not count against the retry.
+    expect(
+      transfer([
+        ev({ kind: 'misconception', atMs: 4, misconception: 'adds' }),
+        right,
+      ]),
+    ).toBe('independent');
     expect(transfer([ev({ kind: 'answer', atMs: 5, correct: true })])).toBe(
       'notAttempted',
     );
@@ -253,6 +296,14 @@ describe('tutor pen', () => {
 });
 
 describe('tutor voice', () => {
+  it('tells encouragement apart from maths help', () => {
+    expect(mentionsMaths('You are doing well, keep going.')).toBe(false);
+    expect(mentionsMaths('I can see a blue line on your page.')).toBe(false);
+    expect(mentionsMaths('Think about which amount is being split.')).toBe(
+      true,
+    );
+    expect(mentionsMaths('Try drawing the ribbon in thirds.')).toBe(true);
+  });
   it('refuses a model reply that gives the answer away or is not plain speech', () => {
     const q = LESSON.guided;
     expect(

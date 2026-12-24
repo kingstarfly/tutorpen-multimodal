@@ -1,6 +1,7 @@
 import { useAction } from 'convex/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../convex/_generated/api';
+import type { Id } from '../convex/_generated/dataModel';
 
 const WORKLET = `class Pcm extends AudioWorkletProcessor{constructor(){super();this.b=[];this.n=0}
 process(i){const c=i[0][0];if(c){this.b.push(new Float32Array(c));this.n+=c.length;if(this.n>=1600){const o=new Int16Array(this.n);let k=0;for(const a of this.b)for(const s of a)o[k++]=Math.max(-1,Math.min(1,s))*32767;this.port.postMessage(o.buffer,[o.buffer]);this.b=[];this.n=0}}return true}}
@@ -29,13 +30,16 @@ export function useThinkAloud(now: () => number) {
   const live = useRef<{ stop: () => Promise<Blob | null> } | null>(null);
 
   const start = useCallback(
-    async (onHeard: (heard: Heard) => void) => {
+    async (
+      session: { sessionId: Id<'sessions'>; token: string },
+      onHeard: (heard: Heard) => void,
+    ) => {
       if (live.current) return;
       setState('starting');
       setProblem('');
       let stream: MediaStream | null = null;
       try {
-        const minted = await mintToken({});
+        const minted = await mintToken(session);
         if (!minted.ok) throw new Error(minted.reason);
         stream = await navigator.mediaDevices.getUserMedia({
           audio: { echoCancellation: true, noiseSuppression: true },

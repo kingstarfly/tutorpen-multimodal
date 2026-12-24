@@ -30,11 +30,13 @@
     "react-dom": "19.2.3"
   },
   "devDependencies": {
+    "@edge-runtime/vm": "^5.0.0",
     "@playwright/test": "1.56.1",
     "@types/node": "24.19.5",
     "@types/react": "19.2.7",
     "@types/react-dom": "19.2.3",
     "@vitejs/plugin-react": "5.1.2",
+    "convex-test": "^0.0.76",
     "prettier": "3.7.4",
     "typescript": "5.9.3",
     "vite": "7.3.8",

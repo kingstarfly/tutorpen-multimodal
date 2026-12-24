@@ -1,18 +1,24 @@
 import { Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { Id } from '../convex/_generated/dataModel';
+import { tokenOf } from './mine';
 import { Parent } from './Parent';
 import { Studio } from './Studio';
 
 type Route =
   | { view: 'pupil' }
-  | { view: 'parent'; session: Id<'sessions'> | null };
+  | { view: 'parent'; session: Id<'sessions'> | null; token?: string };
 
 function read(): Route {
   const [path, query] = location.hash.replace(/^#\/?/, '').split('?');
   if (path !== 'parent') return { view: 'pupil' };
-  const session = new URLSearchParams(query).get('s');
-  return { view: 'parent', session: session as Id<'sessions'> | null };
+  const params = new URLSearchParams(query);
+  // `k` is the session's token, so the link can be opened on a grown-up's phone.
+  return {
+    view: 'parent',
+    session: params.get('s') as Id<'sessions'> | null,
+    token: params.get('k') ?? undefined,
+  };
 }
 
 export function App() {
@@ -25,7 +31,10 @@ export function App() {
     return () => removeEventListener('hashchange', change);
   }, []);
   const openParent = (id: Id<'sessions'> | null) => {
-    location.hash = id ? `#/parent?s=${id}` : '#/parent';
+    const token = id && tokenOf(id);
+    location.hash = id
+      ? `#/parent?s=${id}${token ? `&k=${token}` : ''}`
+      : '#/parent';
   };
 
   return (
@@ -57,7 +66,11 @@ export function App() {
       </div>
       {route.view === 'parent' && (
         <div className="view">
-          <Parent sessionId={route.session} onPick={openParent} />
+          <Parent
+            sessionId={route.session}
+            token={route.token}
+            onPick={openParent}
+          />
         </div>
       )}
     </div>

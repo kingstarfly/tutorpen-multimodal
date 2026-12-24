@@ -8,26 +8,39 @@ import {
   query,
 } from './_generated/server';
 import { LESSON } from '../src/shared/lesson';
-import { MAX_SESSION_MS, openSession, rowsOf, spend } from './limits';
+import {
+  MAX_SESSION_MS,
+  hashToken,
+  openSession,
+  ownSession,
+  rowsOf,
+  spend,
+} from './limits';
 
 export const start = mutation({
   args: { mode: v.union(v.literal('live'), v.literal('demo')) },
   handler: async (ctx, { mode }) => {
     if (!(await spend(ctx, 'sessions', 2000)))
       throw new ConvexError('TutorPen is busy today. Please try again later.');
-    return await ctx.db.insert('sessions', {
+    // The token is this browser's only proof that the session is its own.
+    const token = [...crypto.getRandomValues(new Uint8Array(24))]
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+    const id = await ctx.db.insert('sessions', {
       lessonId: LESSON.id,
       mode,
       startedAt: Date.now(),
+      tokenHash: await hashToken(token),
     });
+    return { id, token };
   },
 });
 
 export const finish = mutation({
-  args: { sessionId: v.id('sessions'), atMs: v.number() },
-  handler: async (ctx, { sessionId, atMs }) => {
+  args: { sessionId: v.id('sessions'), token: v.string(), atMs: v.number() },
+  handler: async (ctx, { sessionId, token, atMs }) => {
     // A late finish still closes the session, at the last moment it may hold.
-    await openSession(ctx, sessionId, 0);
+    await openSession(ctx, sessionId, token, 0);
     await ctx.db.patch(sessionId, {
       endedAtMs: Math.max(0, Math.min(atMs, MAX_SESSION_MS)),
     });
@@ -42,10 +55,14 @@ export const finish = mutation({
  * is reachable only by its id.
  */
 export const recent = query({
-  args: { mine: v.array(v.id('sessions')) },
+  args: {
+    mine: v.array(v.object({ sessionId: v.id('sessions'), token: v.string() })),
+  },
   handler: async (ctx, { mine }) => {
     const own = await Promise.all(
-      mine.slice(0, 12).map((id) => ctx.db.get(id)),
+      mine
+        .slice(0, 12)
+        .map((m) => ownSession(ctx, m.sessionId, m.token).catch(() => null)),
     );
     const demos = await ctx.db
       .query('sessions')
@@ -66,12 +83,19 @@ export const recent = query({
   },
 });
 
-/** Everything the parent replay needs. Reactive, so a live session streams. */
+/**
+ * Everything the parent replay needs. Reactive, so a live session streams.
+ * A pupil's session needs its token; a judge demo is fictional and open.
+ */
 export const timeline = query({
-  args: { sessionId: v.id('sessions') },
-  handler: async (ctx, { sessionId }) => {
+  args: { sessionId: v.id('sessions'), token: v.optional(v.string()) },
+  handler: async (ctx, { sessionId, token }) => {
     const session = await ctx.db.get(sessionId);
     if (!session) return null;
+    if (session.mode !== 'demo')
+      await ownSession(ctx, sessionId, token ?? '').catch(() => {
+        throw new ConvexError('Not allowed');
+      });
     const [[strokes, utterances, events], notice] = await Promise.all([
       rowsOf(ctx, sessionId),
       ctx.db
@@ -101,10 +125,10 @@ export const timeline = query({
 });
 
 export const generateAudioUploadUrl = mutation({
-  args: { sessionId: v.id('sessions') },
-  handler: async (ctx, { sessionId }) => {
-    const session = await ctx.db.get(sessionId);
-    if (!session || session.audio) throw new ConvexError('Not available');
+  args: { sessionId: v.id('sessions'), token: v.string() },
+  handler: async (ctx, { sessionId, token }) => {
+    const session = await ownSession(ctx, sessionId, token);
+    if (session.audio) throw new ConvexError('Not available');
     if (!(await spend(ctx, 'audioUploads', 300)))
       throw new ConvexError('Recording storage is full for today.');
     return await ctx.storage.generateUploadUrl();
@@ -112,12 +136,15 @@ export const generateAudioUploadUrl = mutation({
 });
 
 export const attachAudio = mutation({
-  args: { sessionId: v.id('sessions'), audio: v.id('_storage') },
-  handler: async (ctx, { sessionId, audio }) => {
-    const session = await ctx.db.get(sessionId);
+  args: {
+    sessionId: v.id('sessions'),
+    token: v.string(),
+    audio: v.id('_storage'),
+  },
+  handler: async (ctx, { sessionId, token, audio }) => {
+    const session = await ownSession(ctx, sessionId, token);
     const file = await ctx.db.system.get(audio);
-    if (!session || session.audio || !file)
-      throw new ConvexError('Not available');
+    if (session.audio || !file) throw new ConvexError('Not available');
     // Fifteen minutes of Opus is well under this.
     if (
       file.size > 12_000_000 ||

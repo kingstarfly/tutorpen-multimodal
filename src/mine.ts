@@ -1,24 +1,32 @@
 import type { Id } from '../convex/_generated/dataModel';
 
-const KEY = 'tutorpen.sessions';
+const KEY = 'tutorpen.sessions.v2';
 
-/** Sessions started in this browser, newest first. Only their ids are kept. */
-export function mySessions(): Id<'sessions'>[] {
+export type Mine = { sessionId: Id<'sessions'>; token: string };
+
+/** Sessions started in this browser, newest first, each with its token. */
+export function mySessions(): Mine[] {
   try {
-    const ids: unknown = JSON.parse(localStorage.getItem(KEY) ?? '[]');
-    return Array.isArray(ids)
-      ? (ids.filter((id) => typeof id === 'string') as Id<'sessions'>[])
+    const rows: unknown = JSON.parse(localStorage.getItem(KEY) ?? '[]');
+    return Array.isArray(rows)
+      ? rows.filter(
+          (r): r is Mine =>
+            typeof r?.sessionId === 'string' && typeof r?.token === 'string',
+        )
       : [];
   } catch {
     return [];
   }
 }
 
-export function rememberSession(id: Id<'sessions'>) {
+export const tokenOf = (id: Id<'sessions'>) =>
+  mySessions().find((m) => m.sessionId === id)?.token;
+
+export function rememberSession(sessionId: Id<'sessions'>, token: string) {
   try {
     localStorage.setItem(
       KEY,
-      JSON.stringify([id, ...mySessions()].slice(0, 12)),
+      JSON.stringify([{ sessionId, token }, ...mySessions()].slice(0, 12)),
     );
   } catch {
     // Private browsing: the replay link still works.

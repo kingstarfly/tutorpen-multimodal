@@ -123,11 +123,15 @@ export function checkAnswer(question: Question, input: string): AnswerCheck {
 const SPOKEN: [MisconceptionId, RegExp][] = [
   [
     'topsAndBottoms',
-    /\btops?\b.*\bbottoms?\b|\bnumerators?\b.*\bdenominators?\b/,
+    /\b(add|adds|adding|added|plus|join|joins|joined)\b.*(\btops?\b.*\bbottoms?\b|\bnumerators?\b.*\bdenominators?\b)/,
   ],
-  ['adds', /\b(add|adds|adding|added|plus|sum)\b/],
+  ['adds', /\b(add|adds|adding|added|plus)\b/],
   ['subtracts', /\b(take away|takes away|minus|subtract|subtracting)\b/],
 ];
+// Counting equal units of a bar model, or multiplying, is sound reasoning even
+// when it uses "add" or "take away": "3 units plus 3 units", "times the tops".
+const SOUND =
+  /\b(units?|parts?|boxes|box|slices?|blocks?|multiply|multiplying|multiplied|times)\b/;
 // A rejection sits right before the operation: "not add", "no need to add".
 const NEGATION =
   /\b(not|no|never|won't|instead of|rather than|shouldn't|don't|doesn't|isn't|can't)\s+((need|have|going|want|supposed|meant)\s+)?(to\s+)?((just|really|be)\s+)?$/;
@@ -139,6 +143,7 @@ const NEGATION =
 export function spokenMisconceptions(text: string): MisconceptionId[] {
   const found = new Set<MisconceptionId>();
   for (const clause of text.toLowerCase().split(/[,.;!?]|\bbut\b|\bso\b/)) {
+    if (SOUND.test(clause)) continue;
     for (const [id, pattern] of SPOKEN) {
       const hit = clause.match(pattern);
       if (!hit || hit.index === undefined) continue;
@@ -152,6 +157,15 @@ export function spokenMisconceptions(text: string): MisconceptionId[] {
 
 export const soundsLikeSelfCorrection = (text: string) =>
   /\b(wait|oops|actually|no no|i mean|that's wrong|that is wrong)\b/i.test(
+    text,
+  );
+
+/**
+ * Whether a tutor reply carries maths help rather than only encouragement.
+ * Deliberately broad: on the retry, any such reply counts as support.
+ */
+export const mentionsMaths = (text: string) =>
+  /\d|\b(half|halves|third|quarter|fifth|sixth|eighth|twelfth|fraction|whole|parts?|pieces?|units?|split|cut|share|divide|multiply|times|add|subtract|take away|bar|draw|sketch|shade|numerator|denominator|bigger|smaller|of the|metres?|ribbon)\b/i.test(
     text,
   );
 

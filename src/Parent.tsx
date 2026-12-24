@@ -3,7 +3,7 @@ import { Pause, Play, RotateCcw } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../convex/_generated/api';
 import type { Id } from '../convex/_generated/dataModel';
-import { mySessions } from './mine';
+import { mySessions, tokenOf } from './mine';
 import { InkCanvas } from './InkCanvas';
 import { tutorDrawing, tutorStateAt } from './shared/tutorPen';
 import { LESSON, MISCONCEPTIONS } from './shared/lesson';
@@ -29,6 +29,8 @@ const MOMENT: Record<TimelineEvent['kind'], string> = {
   answer: 'Answer',
   retryStarted: 'Retry question',
   explainer: 'Explanation',
+  coaching: 'Tutor help',
+  misread: 'Tutor misread',
 };
 
 function Radar({ rows }: { rows: RadarRow[] }) {
@@ -92,9 +94,11 @@ function Radar({ rows }: { rows: RadarRow[] }) {
 
 export function Parent({
   sessionId,
+  token,
   onPick,
 }: {
   sessionId: Id<'sessions'> | null;
+  token?: string;
   onPick: (id: Id<'sessions'>) => void;
 }) {
   const [mine] = useState(mySessions);
@@ -102,7 +106,7 @@ export function Parent({
   const chosen = sessionId ?? recent?.[0]?._id ?? null;
   const data = useQuery(
     api.sessions.timeline,
-    chosen ? { sessionId: chosen } : 'skip',
+    chosen ? { sessionId: chosen, token: token ?? tokenOf(chosen) } : 'skip',
   );
 
   const length = useMemo(
