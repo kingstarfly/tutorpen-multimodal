@@ -16,6 +16,7 @@ import {
 } from '../src/shared/lesson';
 import {
   inkAt,
+  PAUSE_MS,
   pauses,
   phaseAt,
   radar,
@@ -116,16 +117,16 @@ describe('replay', () => {
     expect(inkAt([stroke], 'retry', 3000)).toEqual([]);
   });
   it('finds silent gaps and turns the page at the retry', () => {
-    const events = [ev({ kind: 'retryStarted', atMs: 9000, phase: 'retry' })];
+    const events = [ev({ kind: 'retryStarted', atMs: 12000, phase: 'retry' })];
     expect(pauses([{ ...stroke, erasedAtMs: undefined }], [], events)).toEqual([
-      { startMs: 2000, endMs: 9000 },
+      { startMs: 2000, endMs: 12000 },
     ]);
     // Rubbing out is activity, so it splits the silence.
     expect(pauses([{ ...stroke, erasedAtMs: 4000 }], [], events)).toEqual([
-      { startMs: 4000, endMs: 9000 },
+      { startMs: 4000, endMs: 12000 },
     ]);
-    expect(phaseAt(events, 8999)).toBe('guided');
-    expect(phaseAt(events, 9000)).toBe('retry');
+    expect(phaseAt(events, 11999)).toBe('guided');
+    expect(phaseAt(events, 12000)).toBe('retry');
   });
   it('marks a misconception resolved only after a later correct answer', () => {
     const wrong = ev({
@@ -216,6 +217,9 @@ describe('judge demo', () => {
           expect(p.y).toBeLessThanOrEqual(700);
         }
     expect(steps.at(-1)?.type).toBe('finish');
+    const answer = steps.find((s) => s.type === 'answer')!;
+    const hint = steps.find((s) => s.type === 'hint')!;
+    expect(hint.at - answer.at).toBeGreaterThanOrEqual(PAUSE_MS);
   });
 });
 

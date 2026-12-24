@@ -988,7 +988,7 @@ select {
   }
   .tutor-says[data-long] {
     font-size: clamp(0.9rem, 4vw, 1.05rem);
-    max-height: 7.5em;
+    max-height: 10em;
   }
   .mute {
     margin: 0 -8px 0 0;

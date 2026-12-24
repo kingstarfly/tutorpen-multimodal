@@ -62,7 +62,7 @@ export function sessionLength(
   );
 }
 
-export const PAUSE_MS = 5000;
+export const PAUSE_MS = 8000;
 
 /** Stretches with no ink, speech or action: where the pupil stopped to think. */
 export function pauses(
