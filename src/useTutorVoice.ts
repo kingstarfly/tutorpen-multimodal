@@ -27,7 +27,7 @@ export function useTutorVoice() {
         else
           state.current.echo = window.setTimeout(
             () => (state.current.speaking = false),
-            600,
+            300,
           );
       };
       words.onstart = () => {
