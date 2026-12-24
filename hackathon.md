@@ -5,6 +5,8 @@ thinks aloud at the same time. TutorPen lines the speech up with the ink, catche
 a misconception whether it is said or written, and gives a parent a scrubbable
 replay with honest evidence about the independent retry.
 
+Live: <https://tutorpen-multimodal.xingxiang-personal.workers.dev>
+
 Judges need no login and no microphone: open the site and press **Play the judge
 demo**. The demo writes a scripted fictional session through the same Convex
 mutations a live pupil uses, so the parent replay it produces is real stored data.
@@ -56,5 +58,9 @@ Server-side settings (set with `convex env set`, never in Git):
 `PHOTON_SPACE_ID`, `PHOTON_SENDER_ID`. Browser build setting: `VITE_SENTRY_DSN`.
 Each is optional; without it that feature falls back (typed thinking, template
 note, in-app notice, no monitoring) and the judge demo still works.
+
+Deploy: `convex deploy`, then build with `VITE_CONVEX_URL` (and optionally
+`VITE_SENTRY_DSN`) set and run `wrangler deploy`. `LIVE_URL=<site> pnpm test:e2e`
+runs the browser suite against the deployed site.
 
 All data in the demo is fictional. Do not enter a real child's details.
