@@ -395,5 +395,10 @@ describe('praise after a right answer', () => {
       ),
     ).toBe(false);
     expect(praiseOnly('Well done! What fraction does Lily get?')).toBe(false);
+    expect(
+      praiseOnly(
+        'Well done. Sam has two thirds of a cake and gives half to Lily. Work out her share.',
+      ),
+    ).toBe(false);
   });
 });

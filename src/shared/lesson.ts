@@ -241,5 +241,11 @@ export function safeToSay(text: string, question: Question): boolean {
 
 /** Praise after a right answer must not set a question of its own: the app shows the next one. */
 export function praiseOnly(text: string): boolean {
-  return !/[\d?]/.test(text);
+  return (
+    !/[\d?]/.test(text) &&
+    !/\b(hal(f|ves)|thirds?|quarters?|fifths?|sixths?|eighths?|tenths?|twelfths?)\b/i.test(
+      text,
+    ) &&
+    text.trim().split(/\s+/).length <= 24
+  );
 }
