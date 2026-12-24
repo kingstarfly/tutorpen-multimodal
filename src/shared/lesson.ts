@@ -155,11 +155,15 @@ export const soundsLikeSelfCorrection = (text: string) =>
     text,
   );
 
-/** What the tutor reacts to. Only these labels, never the pupil's words, reach the model. */
+/** What the tutor reacts to. `chat` is anything else the pupil says. */
 export type Cue =
   | { kind: 'slip'; misconception: MisconceptionId | null }
   | { kind: 'fixed' }
-  | { kind: 'correct' };
+  | { kind: 'correct' }
+  | { kind: 'chat' };
+
+/** One line of the conversation so far, as the model hears it. */
+export type Turn = { who: 'pupil' | 'tutor'; text: string };
 
 export const WELCOME =
   'Hi, I’m your tutor. Write your working on the page and tell me what you’re thinking.';
@@ -173,6 +177,7 @@ export const LISTENING = [
 
 /** The tutor's authored line for a cue: the fallback, and the brief for Claude. */
 export function tutorLine(cue: Cue, phase: Phase): string {
+  if (cue.kind === 'chat') return LISTENING[0];
   if (cue.kind === 'fixed') return 'Good catch. Show me the new working.';
   if (cue.kind === 'correct')
     return phase === 'guided'

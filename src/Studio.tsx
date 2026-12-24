@@ -21,7 +21,7 @@ import { api } from '../convex/_generated/api';
 import type { Id } from '../convex/_generated/dataModel';
 import { Explainer } from './Explainer';
 import { rememberSession } from './mine';
-import { InkCanvas } from './InkCanvas';
+import { InkCanvas, pagePng } from './InkCanvas';
 import { demoScript } from './shared/demo';
 import {
   LESSON,
@@ -34,9 +34,10 @@ import {
   tutorLine,
   type Cue,
   type Phase,
+  type Turn,
 } from './shared/lesson';
 import type { Point } from './shared/replay';
-import { tutorDrawing } from './shared/tutorPen';
+import { tutorDrawing, type TutorDrawing } from './shared/tutorPen';
 import { useThinkAloud } from './useThinkAloud';
 import { useTutorVoice } from './useTutorVoice';
 
@@ -109,6 +110,12 @@ export function Studio({
   const tutorVoice = useTutorVoice();
   const { speak, isSpeaking } = tutorVoice;
   const said = useRef(WELCOME);
+  // What Claude is shown: the conversation so far and the page as it is now.
+  const turns = useRef<Turn[]>([]);
+  const pageNow = useRef<{ ink: Point[][]; drawing: TutorDrawing }>({
+    ink: [],
+    drawing: { strokes: [], labels: [] },
+  });
 
   /** The tutor says one thing at a time: on the page, and aloud. */
   const tell = useCallback(
@@ -117,6 +124,9 @@ export function Studio({
       setThinking(false);
       if (said.current !== text || !isSpeaking()) speak(text);
       said.current = text;
+      turns.current = [...turns.current, { who: 'tutor' as const, text }].slice(
+        -8,
+      );
       setSaying({ text, cue });
     },
     [isSpeaking, speak],
@@ -127,26 +137,54 @@ export function Studio({
    * asks Claude for the wording and falls back to the authored line.
    */
   const react = useCallback(
-    async (cue: Cue) => {
+    async (cue: Cue, saidNow?: string) => {
       const phase = phaseNow.current;
       const tag =
         cue.kind === 'slip'
           ? `slip:${cue.misconception ?? 'unknown'}`
-          : cue.kind;
+          : cue.kind === 'chat'
+            ? 'listening'
+            : cue.kind;
       if (cue.kind === 'slip')
         setSlipAt(inkCount.current > 0 ? inkCount.current - 1 : null);
-      const authored = tutorLine(cue, phase);
+      const authored =
+        cue.kind === 'chat'
+          ? LISTENING[acks.current++ % LISTENING.length]
+          : tutorLine(cue, phase);
       if (run.current?.mode !== 'live') return tell(authored, tag);
       const mine = ++turn.current;
       setThinking(true);
+      const history = turns.current;
+      // Let the circle land on the page before the picture is taken.
+      await new Promise((r) => setTimeout(r, 0));
+      const { ink, drawing } = pageNow.current;
       const worded = await Promise.race([
         tutorSay({
           phase,
           kind: cue.kind,
           misconception:
             cue.kind === 'slip' ? (cue.misconception ?? undefined) : undefined,
+          said: saidNow,
+          turns: history,
+          drawn:
+            [
+              drawing.strokes.some((s) => s.key.startsWith('circle')) &&
+                'a circle round one line of their working, labelled look here',
+              drawing.strokes.some((s) => s.key === 'bar') &&
+                'a bar model of the question',
+              drawing.strokes.some((s) => s.key.startsWith('cut')) &&
+                'cuts across the bar',
+              drawing.strokes.some((s) => s.key === 'tick') &&
+                'a tick beside their working',
+            ]
+              .filter(Boolean)
+              .join('; ') || 'nothing yet',
+          page:
+            ink.length + drawing.strokes.length > 0
+              ? pagePng(ink, drawing)
+              : undefined,
         }).catch(() => null),
-        new Promise<null>((r) => setTimeout(() => r(null), 4500)),
+        new Promise<null>((r) => setTimeout(() => r(null), 7500)),
       ]);
       if (turn.current === mine) tell(worded ?? authored, tag);
     },
@@ -220,13 +258,15 @@ export function Studio({
       );
       if (!found) return;
       setHeard(text);
+      turns.current = [...turns.current, { who: 'pupil' as const, text }].slice(
+        -8,
+      );
       if (found.length > 0)
-        return react({ kind: 'slip', misconception: found[0].id });
-      if (soundsLikeSelfCorrection(text)) return react({ kind: 'fixed' });
-      if (!isSpeaking())
-        tell(LISTENING[acks.current++ % LISTENING.length], 'listening');
+        return react({ kind: 'slip', misconception: found[0].id }, text);
+      if (soundsLikeSelfCorrection(text)) return react({ kind: 'fixed' }, text);
+      return react({ kind: 'chat' }, text);
     },
-    [addUtterance, isSpeaking, react, send, tell],
+    [addUtterance, react, send],
   );
 
   const check = useCallback(
@@ -235,6 +275,11 @@ export function Studio({
         submitAnswer({ sessionId: r.id, atMs, answer: text }),
       );
       if (!result || result.status === 'unreadable') return;
+      const answered = `My answer is ${text}`;
+      turns.current = [
+        ...turns.current,
+        { who: 'pupil' as const, text: answered },
+      ].slice(-8);
       if (result.status === 'correct') {
         setSolved(true);
         return react({ kind: 'correct' });
@@ -378,6 +423,9 @@ export function Studio({
     () => tutorDrawing(ink, { slipAt, stage, solved }, question.model),
     [ink, question, slipAt, solved, stage],
   );
+  useEffect(() => {
+    pageNow.current = { ink, drawing };
+  }, [ink, drawing]);
   const done = finished !== null;
   const listening = voice.state === 'on';
 

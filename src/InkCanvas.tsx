@@ -17,6 +17,38 @@ export function inkPath(points: { x: number; y: number }[]): string {
   return `${d}L${last.x.toFixed(1)} ${last.y.toFixed(1)}`;
 }
 
+/** A small picture of the page for the tutor model: blue ink, orange pen. */
+export function pagePng(
+  ink: Point[][],
+  tutor: TutorDrawing,
+): string | undefined {
+  const scale = 0.6;
+  const canvas = document.createElement('canvas');
+  canvas.width = PAGE_W * scale;
+  canvas.height = PAGE_H * scale;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return undefined;
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.scale(scale, scale);
+  ctx.lineCap = ctx.lineJoin = 'round';
+  const draw = (strokes: { x: number; y: number }[][], colour: string) => {
+    ctx.strokeStyle = colour;
+    ctx.lineWidth = 5;
+    for (const points of strokes)
+      if (points.length > 0) ctx.stroke(new Path2D(inkPath(points)));
+  };
+  draw(ink, '#1d3a8a');
+  draw(
+    tutor.strokes.map((s) => s.points),
+    '#e2582d',
+  );
+  ctx.fillStyle = '#e2582d';
+  ctx.font = '28px sans-serif';
+  for (const l of tutor.labels) ctx.fillText(l.text, l.x, l.y);
+  return canvas.toDataURL('image/png').split(',')[1];
+}
+
 export function InkCanvas({
   ink,
   label,
