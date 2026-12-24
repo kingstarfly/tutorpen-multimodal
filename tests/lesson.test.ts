@@ -6,6 +6,7 @@ import {
   mentionsMaths,
   checkAnswer,
   reduce,
+  praiseOnly,
   safeToSay,
   SKETCHES,
   splitSketch,
@@ -382,5 +383,22 @@ describe('tutor voice', () => {
             LESSON[phase],
           ),
         ).toBe(true);
+  });
+});
+
+describe('praise after a right answer', () => {
+  it('holds back a reply that sets its own next question', () => {
+    expect(praiseOnly('Yes, that’s it. Now try one on your own.')).toBe(true);
+    expect(
+      praiseOnly(
+        'Well done. Now try one on your own: Sam has 2/3 of a cake and gives 1/2 of his piece to Lily.',
+      ),
+    ).toBe(false);
+    expect(praiseOnly('Well done! What fraction does Lily get?')).toBe(false);
+    expect(
+      praiseOnly(
+        'Well done. Sam has two thirds of a cake and gives half to Lily. Work out her share.',
+      ),
+    ).toBe(false);
   });
 });

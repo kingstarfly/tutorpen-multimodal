@@ -6,6 +6,7 @@ import {
   MISCONCEPTIONS,
   SKETCHES,
   mentionsMaths,
+  praiseOnly,
   safeToSay,
   splitSketch,
   tutorLine,
@@ -146,7 +147,7 @@ export const say = action({
           ? `A slip${cue.misconception ? `: ${MISCONCEPTIONS[cue.misconception].label.toLowerCase()}` : ', kind unknown'}.`
           : cue.kind === 'fixed'
             ? 'The pupil noticed their own slip and is correcting it.'
-            : `The pupil answered correctly. ${args.phase === 'guided' ? 'Next they try a new question on their own; do not promise there are no hints.' : 'They are finished; their grown-up can replay the session.'}`;
+            : `The pupil answered correctly. ${args.phase === 'guided' ? 'Praise them in one short sentence and tell them to try one on their own. The app shows the next question itself: do not state, invent or preview any question, use no numbers, and do not promise there are no hints.' : 'They are finished; their grown-up can replay the session.'}`;
     try {
       const response = await fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',
@@ -205,6 +206,7 @@ export const say = action({
       const { text, draw } = splitSketch(
         body.content?.find((c) => c.type === 'text')?.text ?? '',
       );
+      if (cue.kind === 'correct' && !praiseOnly(text)) return null;
       if (!text || !safeToSay(text, question)) {
         // Sizes only: the reply itself may hold the answer or the pupil's words.
         console.warn('Tutor reply held back', text?.length ?? 0);
