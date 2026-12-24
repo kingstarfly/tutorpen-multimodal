@@ -179,7 +179,10 @@ export function Studio({
             ]
               .filter(Boolean)
               .join('; ') || 'nothing yet',
-          page: ink.length > 0 ? pagePng(ink, drawing) : undefined,
+          page:
+            ink.length + drawing.strokes.length > 0
+              ? pagePng(ink, drawing)
+              : undefined,
         }).catch(() => null),
         new Promise<null>((r) => setTimeout(() => r(null), 7500)),
       ]);
@@ -272,6 +275,11 @@ export function Studio({
         submitAnswer({ sessionId: r.id, atMs, answer: text }),
       );
       if (!result || result.status === 'unreadable') return;
+      const answered = `My answer is ${text}`;
+      turns.current = [
+        ...turns.current,
+        { who: 'pupil' as const, text: answered },
+      ].slice(-8);
       if (result.status === 'correct') {
         setSolved(true);
         return react({ kind: 'correct' });
