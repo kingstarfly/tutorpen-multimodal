@@ -491,6 +491,7 @@ export function Studio({
           />
           <p
             className="tutor-says"
+            data-long={saying.text.length > 90 || undefined}
             role="status"
             aria-live="polite"
             key={saying.text}
