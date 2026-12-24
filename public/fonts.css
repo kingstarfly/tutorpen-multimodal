@@ -1,0 +1,10 @@
+/* Self-hosted, OFL-licensed handwriting. No third-party requests or tracking. */
+@font-face {
+  font-family: TutorHand;
+  src: url('/fonts/Caveat.ttf') format('truetype');
+  font-weight: 400 700;
+  font-display: swap;
+}
+.handwriting {
+  font-family: TutorHand, cursive !important;
+}
