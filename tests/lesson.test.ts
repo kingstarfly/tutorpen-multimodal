@@ -17,6 +17,7 @@ import {
 import {
   inkAt,
   PAUSE_MS,
+  TUTOR_TURN_MS,
   pauses,
   phaseAt,
   radar,
@@ -125,6 +126,20 @@ describe('replay', () => {
     expect(pauses([{ ...stroke, erasedAtMs: 4000 }], [], events)).toEqual([
       { startMs: 4000, endMs: 12000 },
     ]);
+    // Waiting for the tutor's reply after speaking is not a pause.
+    const spoke = {
+      phase: 'guided' as const,
+      startMs: 2000,
+      endMs: 3000,
+      text: 'do I add them',
+      source: 'typed' as const,
+    };
+    expect(pauses([], [spoke], events)).toEqual([]);
+    expect(
+      pauses([], [spoke], [{ ...events[0], atMs: 3000 + 2 * PAUSE_MS }]),
+    ).toEqual([{ startMs: 3000 + TUTOR_TURN_MS, endMs: 3000 + 2 * PAUSE_MS }]);
+    const hint = ev({ kind: 'hint', atMs: 4000 });
+    expect(pauses([], [], [hint, events[0]])).toEqual([]);
     expect(phaseAt(events, 11999)).toBe('guided');
     expect(phaseAt(events, 12000)).toBe('retry');
   });
@@ -219,7 +234,9 @@ describe('judge demo', () => {
     expect(steps.at(-1)?.type).toBe('finish');
     const answer = steps.find((s) => s.type === 'answer')!;
     const hint = steps.find((s) => s.type === 'hint')!;
-    expect(hint.at - answer.at).toBeGreaterThanOrEqual(PAUSE_MS);
+    expect(hint.at - answer.at).toBeGreaterThanOrEqual(
+      PAUSE_MS + TUTOR_TURN_MS,
+    );
   });
 });
 

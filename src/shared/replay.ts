@@ -62,7 +62,9 @@ export function sessionLength(
   );
 }
 
-export const PAUSE_MS = 8000;
+export const PAUSE_MS = 6000;
+/** After the pupil speaks, answers or asks for a hint, the tutor replies: that wait is not the pupil's pause. */
+export const TUTOR_TURN_MS = 6000;
 
 /** Stretches with no ink, speech or action: where the pupil stopped to think. */
 export function pauses(
@@ -76,8 +78,13 @@ export function pauses(
     ...strokes.flatMap((s) =>
       s.erasedAtMs === undefined ? [] : [[s.erasedAtMs, s.erasedAtMs]],
     ),
-    ...utterances.map((u) => [u.startMs, u.endMs]),
-    ...events.map((e) => [e.atMs, e.atMs]),
+    ...utterances.map((u) => [u.startMs, u.endMs + TUTOR_TURN_MS]),
+    ...events.map((e) => [
+      e.atMs,
+      e.kind === 'answer' || e.kind === 'hint'
+        ? e.atMs + TUTOR_TURN_MS
+        : e.atMs,
+    ]),
   ].sort((a, b) => a[0] - b[0]);
   const gaps: { startMs: number; endMs: number }[] = [];
   let head = 0;
