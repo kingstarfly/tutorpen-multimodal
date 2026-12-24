@@ -200,14 +200,14 @@ export function demoScript(): DemoStep[] {
   steps.push(...sum.steps);
   steps.push({ at: 9600, type: 'answer', text: '5/4' });
   // A long, silent think. The parent replay shows this as a hesitation.
-  steps.push({ at: 16200, type: 'hint' });
+  steps.push({ at: 18200, type: 'hint' });
   say(
-    17300,
+    19300,
     'Oh wait, half of her piece means I split it, I should not add.',
-    20300,
+    22300,
   );
-  steps.push({ at: 20600, type: 'undo', count: first.strokes + sum.strokes });
-  const second = write('3/4 x 1/2 = 3/8', 90, 330, 21200);
+  steps.push({ at: 22600, type: 'undo', count: first.strokes + sum.strokes });
+  const second = write('3/4 x 1/2 = 3/8', 90, 330, 23200);
   steps.push(...second.steps);
   say(
     second.end + 200,
