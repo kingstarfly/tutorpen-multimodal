@@ -15,16 +15,19 @@ export function useTutorVoice() {
       words.lang = 'en-GB';
       words.rate = 0.98;
       words.pitch = 1.08;
+      // Deaf from the moment speech is asked for: some browsers start the
+      // sound before they report it.
+      state.current.speaking = true;
       const set = (on: boolean) => {
         clearTimeout(state.current.timer);
         clearTimeout(state.current.echo);
         setSpeaking(on);
-        // The transcript of the tutor's last words arrives a moment after them.
+        // The room still carries the tutor's last word for a moment.
         if (on) state.current.speaking = true;
         else
           state.current.echo = window.setTimeout(
             () => (state.current.speaking = false),
-            1500,
+            600,
           );
       };
       words.onstart = () => {
@@ -36,6 +39,8 @@ export function useTutorVoice() {
         );
       };
       words.onend = words.onerror = () => set(false);
+      // If speech never starts (blocked until a tap), stop being deaf.
+      state.current.timer = window.setTimeout(() => set(false), 4000);
       synth.speak(words);
     },
     [synth],

@@ -33,6 +33,8 @@ export function useThinkAloud(now: () => number) {
     async (
       session: { sessionId: Id<'sessions'>; token: string },
       onHeard: (heard: Heard) => void,
+      /** True while the tutor is talking: the microphone then sends silence. */
+      deaf: () => boolean,
     ) => {
       if (live.current) return;
       setState('starting');
@@ -64,7 +66,8 @@ export function useThinkAloud(now: () => number) {
         socket.onmessage = (message) => {
           const turn = JSON.parse(String(message.data)) as Turn;
           if (turn.type !== 'Turn' || !turn.transcript) return;
-          if (!turn.end_of_turn) return setPartial(turn.transcript);
+          if (!turn.end_of_turn)
+            return deaf() ? undefined : setPartial(turn.transcript);
           setPartial('');
           const words = turn.words ?? [];
           onHeard({
@@ -76,7 +79,14 @@ export function useThinkAloud(now: () => number) {
         const source = audio.createMediaStreamSource(stream);
         const pcm = new AudioWorkletNode(audio, 'pcm');
         pcm.port.onmessage = (e) => {
-          if (socket.readyState === WebSocket.OPEN) socket.send(e.data);
+          if (socket.readyState !== WebSocket.OPEN) return;
+          // Silence of the same length keeps the transcript's clock in step,
+          // and the tutor's own voice never reaches the transcriber.
+          socket.send(
+            deaf()
+              ? new ArrayBuffer((e.data as ArrayBuffer).byteLength)
+              : e.data,
+          );
         };
         source.connect(pcm);
 

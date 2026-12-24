@@ -453,9 +453,9 @@ export function Studio({
       voice.start(
         { sessionId: r.id, token: r.token },
         (heard) =>
-          // The microphone also hears the tutor's voice; that is not the pupil.
-          isSpeaking() ||
           void say(heard.text, heard.startMs, heard.endMs, 'assemblyai'),
+        // The microphone also hears the tutor's voice; that is not the pupil.
+        isSpeaking,
       ),
     );
   };
