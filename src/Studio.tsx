@@ -314,6 +314,7 @@ export function Studio({
       );
       if (!result || result.status === 'unreadable') return;
       const answered = `My answer is ${text}`;
+      setHeard(answered);
       turns.current = [
         ...turns.current,
         { who: 'pupil' as const, text: answered },
