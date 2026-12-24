@@ -144,7 +144,7 @@ export const say = action({
       cue.kind === 'chat'
         ? 'The pupil said something that is neither a slip nor an answer. Reply to it.'
         : cue.kind === 'slip'
-          ? `A slip${cue.misconception ? `: ${MISCONCEPTIONS[cue.misconception].label.toLowerCase()}` : ', kind unknown'}.`
+          ? `A slip${cue.misconception ? `: ${MISCONCEPTIONS[cue.misconception].label.toLowerCase()}` : ', kind unknown'}. You know this from what they said or answered, not from reading their page. The circle is yours; the dark blue marks inside it are theirs. Do not say their writing adds, shows or contains anything unless those exact symbols are legible in the picture.`
           : cue.kind === 'fixed'
             ? 'The pupil noticed their own slip and is correcting it.'
             : `The pupil answered correctly. ${args.phase === 'guided' ? 'Praise them in one short sentence and tell them to try one on their own. The app shows the next question itself: do not state, invent or preview any question, use no numbers, and do not promise there are no hints.' : 'They are finished; their grown-up can replay the session.'}`;
