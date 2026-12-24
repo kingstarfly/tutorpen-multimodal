@@ -2,6 +2,8 @@ import { defineConfig, devices } from '@playwright/test';
 
 // Needs a Convex backend: `pnpm convex:local` in another shell.
 // LIVE_URL=<site> runs the same suite against a deployed site instead.
+// It finishes a live-mode session, so unset the PHOTON_* settings on that
+// deployment first or the fictional note is sent to the real parent space.
 const live = process.env.LIVE_URL;
 export default defineConfig({
   testDir: 'tests/e2e',

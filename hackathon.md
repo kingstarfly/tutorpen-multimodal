@@ -61,6 +61,8 @@ note, in-app notice, no monitoring) and the judge demo still works.
 
 Deploy: `convex deploy`, then build with `VITE_CONVEX_URL` (and optionally
 `VITE_SENTRY_DSN`) set and run `wrangler deploy`. `LIVE_URL=<site> pnpm test:e2e`
-runs the browser suite against the deployed site.
+runs the browser suite against the deployed site. Run it only while
+the `PHOTON_*` settings are unset there: the suite finishes a fictional live
+session, which would otherwise be sent to the real parent space.
 
 All data in the demo is fictional. Do not enter a real child's details.
