@@ -764,12 +764,6 @@ select {
 @media (min-width: 821px) {
   .stage {
     min-height: 0;
-  }
-  .tutor {
-    min-height: 0;
-  }
-  .tutor-says {
-    min-height: 0;
     overflow-y: auto;
   }
   .tutor-says[data-long] {

@@ -478,7 +478,7 @@ export function Studio({
 
   return (
     <main className="studio">
-      <section className="stage" aria-label="Question and tutor">
+      <section className="stage" aria-label="Question and tutor" tabIndex={0}>
         <p className="eyebrow">
           {phase === 'guided' ? 'Question 1 of 2' : 'Question 2 · on your own'}
         </p>
