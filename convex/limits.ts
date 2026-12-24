@@ -7,7 +7,8 @@ export const MAX_STROKES = 600;
 export const MAX_UTTERANCES = 200;
 export const MAX_EVENTS = 200;
 export const MAX_TUTOR_SAYS = 25;
-export const MAX_VOICE_TOKENS = 3;
+// Each press of the microphone button mints one; a pupil pauses it often.
+export const MAX_VOICE_TOKENS = 12;
 
 export async function hashToken(token: string) {
   const digest = await crypto.subtle.digest(
