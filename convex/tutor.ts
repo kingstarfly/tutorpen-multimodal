@@ -75,6 +75,7 @@ export const say = action({
     const brief = [
       `Question: ${question.prompt}`,
       args.phase === 'retry' &&
+        args.kind === 'chat' &&
         'This is the question they must do alone: encourage them and answer what they ask about the page, but give no hints or steps towards the method.',
       turns.length &&
         `Conversation so far:\n${turns.map((t) => `${t.who === 'pupil' ? 'Pupil' : 'You'}: ${t.text}`).join('\n')}`,
