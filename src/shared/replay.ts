@@ -16,7 +16,9 @@ export type EventKind =
   | 'misconception'
   | 'answer'
   | 'retryStarted'
-  | 'explainer';
+  | 'explainer'
+  | 'coaching'
+  | 'misread';
 export type TimelineEvent = {
   phase: Phase;
   atMs: number;
@@ -124,7 +126,8 @@ export type Transfer =
 
 /**
  * What the retry question shows. Independent means a correct answer with no
- * hint, explainer or wrong attempt on the retry itself.
+ * maths help from the tutor on the retry itself: no hint, explainer, nudge
+ * about a misconception, coaching in conversation, or wrong attempt.
  */
 export function transfer(events: TimelineEvent[]): Transfer {
   const retry = events.filter((e) => e.phase === 'retry');
@@ -132,8 +135,13 @@ export function transfer(events: TimelineEvent[]): Transfer {
   if (answers.length === 0) return 'notAttempted';
   if (!answers.some((e) => e.correct)) return 'notYet';
   const helped =
-    retry.some((e) => e.kind === 'hint' || e.kind === 'explainer') ||
-    answers.some((e) => !e.correct);
+    retry.some(
+      (e) =>
+        e.kind === 'hint' ||
+        e.kind === 'explainer' ||
+        e.kind === 'misconception' ||
+        e.kind === 'coaching',
+    ) || answers.some((e) => !e.correct);
   return helped ? 'withSupport' : 'independent';
 }
 
@@ -141,7 +149,7 @@ export const TRANSFER_COPY: Record<Transfer, string> = {
   notAttempted: 'The retry question has not been attempted yet.',
   notYet: 'The retry question was attempted but not yet answered correctly.',
   withSupport:
-    'The retry question was answered correctly, with a hint or after a wrong attempt. That is progress, not yet independent.',
+    'The retry question was answered correctly, with help from the tutor or after a wrong attempt. That is progress, not yet independent.',
   independent:
-    'The retry question was answered correctly first time with no hints. One independent success on one question; it does not yet show the skill is secure.',
+    'The retry question was answered correctly first time with no hints and no maths help from the tutor. One independent success on one question; it does not yet show the skill is secure.',
 };

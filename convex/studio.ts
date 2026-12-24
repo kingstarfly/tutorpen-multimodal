@@ -22,14 +22,18 @@ const strokesOf = (ctx: QueryCtx, sessionId: Id<'sessions'>) =>
     .withIndex('by_session_time', (q) => q.eq('sessionId', sessionId));
 
 export const addStroke = mutation({
-  args: { sessionId: v.id('sessions'), points: v.array(point) },
-  handler: async (ctx, { sessionId, points }) => {
+  args: {
+    sessionId: v.id('sessions'),
+    token: v.string(),
+    points: v.array(point),
+  },
+  handler: async (ctx, { sessionId, token, points }) => {
     if (points.length === 0 || points.length > 1500)
       throw new ConvexError('Stroke is empty or too long');
     const startMs = points[0].t;
     const endMs = points[points.length - 1].t;
-    await openSession(ctx, sessionId, startMs);
-    await openSession(ctx, sessionId, endMs);
+    await openSession(ctx, sessionId, token, startMs);
+    await openSession(ctx, sessionId, token, endMs);
     if (
       points.some(
         (p, i) =>
@@ -55,11 +59,12 @@ export const addStroke = mutation({
 export const undo = mutation({
   args: {
     sessionId: v.id('sessions'),
+    token: v.string(),
     atMs: v.number(),
     count: v.number(),
   },
-  handler: async (ctx, { sessionId, atMs, count }) => {
-    await openSession(ctx, sessionId, atMs);
+  handler: async (ctx, { sessionId, token, atMs, count }) => {
+    await openSession(ctx, sessionId, token, atMs);
     const { phase, events } = await currentPhase(ctx, sessionId);
     const strokes = await strokesOf(ctx, sessionId)
       .order('desc')
@@ -87,6 +92,7 @@ export const undo = mutation({
 export const addUtterance = mutation({
   args: {
     sessionId: v.id('sessions'),
+    token: v.string(),
     startMs: v.number(),
     endMs: v.number(),
     text: v.string(),
@@ -96,11 +102,14 @@ export const addUtterance = mutation({
       v.literal('demo'),
     ),
   },
-  handler: async (ctx, { sessionId, startMs, endMs, source, ...args }) => {
+  handler: async (
+    ctx,
+    { sessionId, token, startMs, endMs, source, ...args },
+  ) => {
     const text = args.text.trim().slice(0, 400);
     if (!text || endMs < startMs) throw new ConvexError('Nothing was said');
-    await openSession(ctx, sessionId, startMs);
-    await openSession(ctx, sessionId, endMs);
+    await openSession(ctx, sessionId, token, startMs);
+    await openSession(ctx, sessionId, token, endMs);
     const said = await ctx.db
       .query('utterances')
       .withIndex('by_session_time', (q) => q.eq('sessionId', sessionId))
@@ -140,9 +149,14 @@ export const addUtterance = mutation({
 });
 
 export const submitAnswer = mutation({
-  args: { sessionId: v.id('sessions'), atMs: v.number(), answer: v.string() },
-  handler: async (ctx, { sessionId, atMs, ...args }) => {
-    await openSession(ctx, sessionId, atMs);
+  args: {
+    sessionId: v.id('sessions'),
+    token: v.string(),
+    atMs: v.number(),
+    answer: v.string(),
+  },
+  handler: async (ctx, { sessionId, token, atMs, ...args }) => {
+    await openSession(ctx, sessionId, token, atMs);
     const answer = args.answer.trim().slice(0, 20);
     const { phase } = await currentPhase(ctx, sessionId);
     const result = checkAnswer(LESSON[phase], answer);
@@ -177,9 +191,9 @@ export const submitAnswer = mutation({
 });
 
 export const openHint = mutation({
-  args: { sessionId: v.id('sessions'), atMs: v.number() },
-  handler: async (ctx, { sessionId, atMs }) => {
-    await openSession(ctx, sessionId, atMs);
+  args: { sessionId: v.id('sessions'), token: v.string(), atMs: v.number() },
+  handler: async (ctx, { sessionId, token, atMs }) => {
+    await openSession(ctx, sessionId, token, atMs);
     const { phase, events } = await currentPhase(ctx, sessionId);
     const hints = LESSON[phase].hints;
     const opened = events.filter(
@@ -198,9 +212,9 @@ export const openHint = mutation({
 });
 
 export const openExplainer = mutation({
-  args: { sessionId: v.id('sessions'), atMs: v.number() },
-  handler: async (ctx, { sessionId, atMs }) => {
-    await openSession(ctx, sessionId, atMs);
+  args: { sessionId: v.id('sessions'), token: v.string(), atMs: v.number() },
+  handler: async (ctx, { sessionId, token, atMs }) => {
+    await openSession(ctx, sessionId, token, atMs);
     const { phase } = await currentPhase(ctx, sessionId);
     await ctx.db.insert('events', {
       sessionId,
@@ -214,9 +228,9 @@ export const openExplainer = mutation({
 
 /** Turns the page to the retry question, once the guided one is solved. */
 export const startRetry = mutation({
-  args: { sessionId: v.id('sessions'), atMs: v.number() },
-  handler: async (ctx, { sessionId, atMs }) => {
-    await openSession(ctx, sessionId, atMs);
+  args: { sessionId: v.id('sessions'), token: v.string(), atMs: v.number() },
+  handler: async (ctx, { sessionId, token, atMs }) => {
+    await openSession(ctx, sessionId, token, atMs);
     const { phase, events } = await currentPhase(ctx, sessionId);
     if (phase === 'retry') return;
     if (!events.some((e) => e.kind === 'answer' && e.correct))
@@ -227,6 +241,22 @@ export const startRetry = mutation({
       atMs,
       kind: 'retryStarted',
       text: 'Started the retry question',
+    });
+  },
+});
+
+/** The pupil says the tutor marked something they did not write. */
+export const misread = mutation({
+  args: { sessionId: v.id('sessions'), token: v.string(), atMs: v.number() },
+  handler: async (ctx, { sessionId, token, atMs }) => {
+    await openSession(ctx, sessionId, token, atMs);
+    const { phase } = await currentPhase(ctx, sessionId);
+    await ctx.db.insert('events', {
+      sessionId,
+      phase,
+      atMs,
+      kind: 'misread',
+      text: 'Told the tutor “that’s not what I wrote”',
     });
   },
 });

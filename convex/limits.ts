@@ -6,6 +6,50 @@ export const MAX_SESSION_MS = 15 * 60 * 1000;
 export const MAX_STROKES = 600;
 export const MAX_UTTERANCES = 200;
 export const MAX_EVENTS = 200;
+export const MAX_TUTOR_SAYS = 25;
+export const MAX_VOICE_TOKENS = 3;
+
+export async function hashToken(token: string) {
+  const digest = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(token),
+  );
+  return [...new Uint8Array(digest)]
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+/** The session, only for a caller holding the token minted when it started. */
+export async function ownSession(
+  ctx: QueryCtx,
+  sessionId: Id<'sessions'>,
+  token: string,
+) {
+  const session = await ctx.db.get(sessionId);
+  if (
+    !session ||
+    !session.tokenHash ||
+    !token ||
+    session.tokenHash !== (await hashToken(token))
+  )
+    throw new ConvexError('Not allowed');
+  return session;
+}
+
+/** Counts one use of a per-session allowance; false once it is used up. */
+export async function spendSession(
+  ctx: MutationCtx,
+  sessionId: Id<'sessions'>,
+  token: string,
+  field: 'tutorSays' | 'voiceTokens',
+  cap: number,
+) {
+  const session = await ownSession(ctx, sessionId, token);
+  const used = session[field] ?? 0;
+  if (session.endedAtMs !== undefined || used >= cap) return false;
+  await ctx.db.patch(sessionId, { [field]: used + 1 });
+  return true;
+}
 
 /** Counts one use of `key` today and refuses once the daily cap is reached. */
 export async function spend(ctx: MutationCtx, key: string, cap: number) {
@@ -23,10 +67,10 @@ export async function spend(ctx: MutationCtx, key: string, cap: number) {
 export async function openSession(
   ctx: QueryCtx,
   sessionId: Id<'sessions'>,
+  token: string,
   atMs: number,
 ) {
-  const session = await ctx.db.get(sessionId);
-  if (!session) throw new ConvexError('Session not found');
+  const session = await ownSession(ctx, sessionId, token);
   if (session.endedAtMs !== undefined)
     throw new ConvexError('Session has ended');
   if (!(atMs >= 0 && atMs <= MAX_SESSION_MS))

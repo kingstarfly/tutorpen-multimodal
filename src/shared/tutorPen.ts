@@ -75,8 +75,9 @@ function line(a: XY, b: XY, seed: number): XY[] {
 function circle(box: Box): XY[] {
   const cx = box.x + box.w / 2;
   const cy = box.y + box.h / 2;
-  const rx = box.w / 2 + 26;
-  const ry = box.h / 2 + 20;
+  // Wide of the writing, so the oval never cuts across a numeral.
+  const rx = box.w / 2 + 44;
+  const ry = box.h / 2 + 36;
   const steps = 44;
   // Overshoots the start a little, as a quick circle by hand does.
   return Array.from({ length: steps + 1 }, (_, i) => {
@@ -110,14 +111,14 @@ export function tutorDrawing(
       order: 0,
       points: circle(slip),
     });
-    const right = slip.x + slip.w + 48;
+    const right = slip.x + slip.w + 70;
     labels.push({
       key: `look-${state.slipAt}`,
       order: 2,
       text: 'look here',
       ...(right < PAGE_W - 170
         ? { x: right, y: slip.y + slip.h / 2 + 12 }
-        : { x: slip.x, y: Math.min(PAGE_H - 12, slip.y + slip.h + 62) }),
+        : { x: slip.x, y: Math.min(PAGE_H - 12, slip.y + slip.h + 84) }),
     });
   }
 
@@ -129,7 +130,7 @@ export function tutorDrawing(
     const y = PAGE_H - h - 90;
     const part = w / model.parts;
     if (slip) {
-      const from = { x: slip.x + slip.w / 2, y: slip.y + slip.h + 26 };
+      const from = { x: slip.x + slip.w / 2, y: slip.y + slip.h + 44 };
       const to = { x: x + w / 2, y: y - 44 };
       const aim = Math.atan2(to.y - from.y, to.x - from.x);
       strokes.push(
@@ -235,8 +236,11 @@ export function tutorStateAt(
       s.startMs <= t &&
       (s.erasedAtMs === undefined || s.erasedAtMs > t),
   );
+  const disputed =
+    slip && seen.some((e) => e.kind === 'misread' && e.atMs >= slip.atMs);
   const target =
     slip &&
+    !disputed &&
     strokes.findLast(
       (s) =>
         s.phase === phase &&

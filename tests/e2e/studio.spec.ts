@@ -83,6 +83,23 @@ test('a pupil without a microphone is coached and not called independent after h
   await send.click();
   await expect(tutor).toHaveAttribute('data-cue', 'slip:subtracts');
   await expect(paper.locator('.tutor-ink path')).toHaveCount(1);
+  // On a phone the paper sits above the tutor's words and the dock stays on screen.
+  const dock = (await page.locator('.dock').boundingBox())!;
+  const mute = (await page.locator('.mute').boundingBox())!;
+  const view = page.viewportSize()!;
+  expect(dock.y + dock.height).toBeLessThanOrEqual(view.height);
+  expect(Math.min(mute.width, mute.height)).toBeGreaterThanOrEqual(44);
+  if (view.width < 600)
+    expect((await paper.boundingBox())!.y).toBeLessThan(
+      (await tutor.boundingBox())!.y,
+    );
+  await page.screenshot({ path: test.info().outputPath('marked.png') });
+  // The pupil can tell the tutor it marked the wrong thing, and clear the page.
+  await page.getByRole('button', { name: 'Not what I wrote' }).click();
+  await expect(tutor).toHaveAttribute('data-cue', 'misread');
+  await expect(paper.locator('.tutor-ink path')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Clear the page' }).click();
+  await expect(paper.locator('path')).toHaveCount(0);
   await box2.fill('6/16');
   await send.click();
   await expect(tutor).toHaveAttribute('data-cue', 'correct');

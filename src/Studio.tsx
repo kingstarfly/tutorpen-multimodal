@@ -1,6 +1,7 @@
 import { useAction, useMutation } from 'convex/react';
 import {
   ArrowUp,
+  Eraser,
   Lightbulb,
   Mic,
   Play,
@@ -45,6 +46,7 @@ import { useTutorVoice } from './useTutorVoice';
 type Saying = { text: string; cue: string };
 type Run = {
   id: Id<'sessions'>;
+  token: string;
   mode: 'live' | 'demo';
 };
 
@@ -62,6 +64,7 @@ export function Studio({
   const openHint = useMutation(api.studio.openHint);
   const openExplainer = useMutation(api.studio.openExplainer);
   const startRetry = useMutation(api.studio.startRetry);
+  const reportMisread = useMutation(api.studio.misread);
   const uploadUrl = useMutation(api.sessions.generateAudioUploadUrl);
   const attachAudio = useMutation(api.sessions.attachAudio);
   const tutorSay = useAction(api.tutor.say);
@@ -151,7 +154,8 @@ export function Studio({
         cue.kind === 'chat'
           ? LISTENING[acks.current++ % LISTENING.length]
           : tutorLine(cue, phase);
-      if (run.current?.mode !== 'live') return tell(authored, tag);
+      const session = run.current;
+      if (session?.mode !== 'live') return tell(authored, tag);
       const mine = ++turn.current;
       setThinking(true);
       const history = turns.current;
@@ -160,6 +164,9 @@ export function Studio({
       const { ink, drawing } = pageNow.current;
       const worded = await Promise.race([
         tutorSay({
+          sessionId: session.id,
+          token: session.token,
+          atMs: Math.round(now()),
           phase,
           kind: cue.kind,
           misconception:
@@ -188,7 +195,7 @@ export function Studio({
       ]);
       if (turn.current === mine) tell(worded ?? authored, tag);
     },
-    [tell, tutorSay],
+    [now, tell, tutorSay],
   );
 
   /** Runs writes one at a time so Convex sees them in the order they happened. */
@@ -214,9 +221,9 @@ export function Studio({
       if (starting.current) return;
       setMode(kind);
       clock.current.demo = kind === 'demo';
-      starting.current = startSession({ mode: kind }).then((id) => {
-        rememberSession(id);
-        run.current = { id, mode: kind };
+      starting.current = startSession({ mode: kind }).then(({ id, token }) => {
+        rememberSession(id, token);
+        run.current = { id, token, mode: kind };
         return run.current;
       });
       starting.current.catch(() =>
@@ -230,7 +237,7 @@ export function Studio({
     (points: Point[]) => {
       inkCount.current++;
       setInk((all) => [...all, points]);
-      void send((r) => addStroke({ sessionId: r.id, points }));
+      void send((r) => addStroke({ sessionId: r.id, token: r.token, points }));
     },
     [addStroke, send],
   );
@@ -241,9 +248,26 @@ export function Studio({
       setInk((all) => all.slice(0, Math.max(0, all.length - count)));
       // Rubbing out the circled line rubs out the tutor's circle with it.
       setSlipAt((at) => (at !== null && at >= inkCount.current ? null : at));
-      void send((r) => undoStrokes({ sessionId: r.id, atMs, count }));
+      void send((r) =>
+        undoStrokes({ sessionId: r.id, token: r.token, atMs, count }),
+      );
     },
     [send, undoStrokes],
+  );
+
+  /** The pupil says the tutor's circle is on something they did not write. */
+  const misread = useCallback(
+    (atMs: number) => {
+      setSlipAt(null);
+      void send((r) =>
+        reportMisread({ sessionId: r.id, token: r.token, atMs }),
+      );
+      tell(
+        'Sorry, I read that wrong. Tell me what you wrote there.',
+        'misread',
+      );
+    },
+    [reportMisread, send, tell],
   );
 
   const say = useCallback(
@@ -254,7 +278,14 @@ export function Studio({
       source: 'assemblyai' | 'typed' | 'demo',
     ) => {
       const found = await send((r) =>
-        addUtterance({ sessionId: r.id, startMs, endMs, text, source }),
+        addUtterance({
+          sessionId: r.id,
+          token: r.token,
+          startMs,
+          endMs,
+          text,
+          source,
+        }),
       );
       if (!found) return;
       setHeard(text);
@@ -272,7 +303,7 @@ export function Studio({
   const check = useCallback(
     async (text: string, atMs: number) => {
       const result = await send((r) =>
-        submitAnswer({ sessionId: r.id, atMs, answer: text }),
+        submitAnswer({ sessionId: r.id, token: r.token, atMs, answer: text }),
       );
       if (!result || result.status === 'unreadable') return;
       const answered = `My answer is ${text}`;
@@ -296,7 +327,9 @@ export function Studio({
 
   const hint = useCallback(
     async (atMs: number) => {
-      const text = await send((r) => openHint({ sessionId: r.id, atMs }));
+      const text = await send((r) =>
+        openHint({ sessionId: r.id, token: r.token, atMs }),
+      );
       if (!text) return;
       setHintsLeft((n) => n - 1);
       // Each hint adds to the tutor's sketch: the bar, then the cuts.
@@ -308,7 +341,7 @@ export function Studio({
 
   const retry = useCallback(
     async (atMs: number) => {
-      await send((r) => startRetry({ sessionId: r.id, atMs }));
+      await send((r) => startRetry({ sessionId: r.id, token: r.token, atMs }));
       phaseNow.current = 'retry';
       inkCount.current = 0;
       setPhase('retry');
@@ -331,20 +364,27 @@ export function Studio({
         if (audio && audio.size > 0) {
           // The replay matters more than the recording: finish without it.
           try {
-            const response = await fetch(await uploadUrl({ sessionId: r.id }), {
-              method: 'POST',
-              headers: { 'Content-Type': audio.type || 'audio/webm' },
-              body: audio,
-            });
+            const response = await fetch(
+              await uploadUrl({ sessionId: r.id, token: r.token }),
+              {
+                method: 'POST',
+                headers: { 'Content-Type': audio.type || 'audio/webm' },
+                body: audio,
+              },
+            );
             const { storageId } = (await response.json()) as {
               storageId: Id<'_storage'>;
             };
-            await attachAudio({ sessionId: r.id, audio: storageId });
+            await attachAudio({
+              sessionId: r.id,
+              token: r.token,
+              audio: storageId,
+            });
           } catch (error) {
             console.error(error);
           }
         }
-        await finishSession({ sessionId: r.id, atMs });
+        await finishSession({ sessionId: r.id, token: r.token, atMs });
         return r.id;
       });
       if (id) setFinished(id);
@@ -409,8 +449,9 @@ export function Studio({
   const toggleMic = () => {
     if (voice.state === 'on') return void voice.stop();
     live();
-    void starting.current?.then(() =>
+    void starting.current?.then((r) =>
       voice.start(
+        { sessionId: r.id, token: r.token },
         (heard) =>
           // The microphone also hears the tutor's voice; that is not the pupil.
           isSpeaking() ||
@@ -462,7 +503,7 @@ export function Studio({
             }
             aria-pressed={tutorVoice.muted}
           >
-            {tutorVoice.muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+            {tutorVoice.muted ? <VolumeX size={20} /> : <Volume2 size={20} />}
           </button>
         </div>
 
@@ -474,7 +515,9 @@ export function Studio({
               setExplaining(true);
               setStage(2);
               const atMs = now();
-              void send((r) => openExplainer({ sessionId: r.id, atMs }));
+              void send((r) =>
+                openExplainer({ sessionId: r.id, token: r.token, atMs }),
+              );
             }}
           >
             Show me a picture
@@ -506,14 +549,32 @@ export function Studio({
           {ink.length === 0 && (
             <p className="paper-empty handwriting">Write your working here</p>
           )}
-          {ink.length > 0 && !busy && !done && (
-            <button
-              className="icon-button paper-undo"
-              onClick={() => undo(1, now())}
-              aria-label="Undo"
-            >
-              <Undo2 size={18} />
-            </button>
+          {!busy && !done && (ink.length > 0 || slipAt !== null) && (
+            <div className="paper-tools">
+              {slipAt !== null && !solved && (
+                <button className="chip-button" onClick={() => misread(now())}>
+                  Not what I wrote
+                </button>
+              )}
+              {ink.length > 0 && (
+                <>
+                  <button
+                    className="icon-button"
+                    onClick={() => undo(1, now())}
+                    aria-label="Undo"
+                  >
+                    <Undo2 size={18} />
+                  </button>
+                  <button
+                    className="icon-button"
+                    onClick={() => undo(ink.length, now())}
+                    aria-label="Clear the page"
+                  >
+                    <Eraser size={18} />
+                  </button>
+                </>
+              )}
+            </div>
           )}
         </div>
 

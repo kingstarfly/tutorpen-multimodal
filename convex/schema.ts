@@ -20,6 +20,10 @@ export default defineSchema({
     endedAtMs: v.optional(v.number()),
     audio: v.optional(v.id('_storage')),
     archive: v.optional(v.id('_storage')),
+    // SHA-256 of the capability token handed to the browser that started it.
+    tokenHash: v.optional(v.string()),
+    tutorSays: v.optional(v.number()),
+    voiceTokens: v.optional(v.number()),
   }).index('by_mode_started', ['mode', 'startedAt']),
 
   strokes: defineTable({
@@ -55,6 +59,8 @@ export default defineSchema({
       v.literal('answer'),
       v.literal('retryStarted'),
       v.literal('explainer'),
+      v.literal('coaching'),
+      v.literal('misread'),
     ),
     text: v.string(),
     misconception: v.optional(misconception),
