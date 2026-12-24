@@ -70,6 +70,7 @@ export function Studio({
   const tutorSay = useAction(api.tutor.say);
 
   const run = useRef<Run | null>(null);
+  const stagePane = useRef<HTMLElement>(null);
   const starting = useRef<Promise<Run> | null>(null);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const demoClock = useRef(0);
@@ -358,6 +359,7 @@ export function Studio({
       setSolved(false);
       setWrongs(0);
       setHintsLeft(LESSON.retry.hints.length);
+      stagePane.current?.scrollTo(0, 0);
       tell(NEW_QUESTION, 'retry');
     },
     [send, startRetry, tell],
@@ -478,7 +480,12 @@ export function Studio({
 
   return (
     <main className="studio">
-      <section className="stage" aria-label="Question and tutor" tabIndex={0}>
+      <section
+        className="stage"
+        ref={stagePane}
+        aria-label="Question and tutor"
+        tabIndex={0}
+      >
         <p className="eyebrow">
           {phase === 'guided' ? 'Question 1 of 2' : 'Question 2 · on your own'}
         </p>
