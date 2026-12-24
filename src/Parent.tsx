@@ -3,6 +3,7 @@ import { Pause, Play, RotateCcw } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../convex/_generated/api';
 import type { Id } from '../convex/_generated/dataModel';
+import { mySessions } from './mine';
 import { InkCanvas } from './InkCanvas';
 import { LESSON, MISCONCEPTIONS } from './shared/lesson';
 import {
@@ -95,7 +96,8 @@ export function Parent({
   sessionId: Id<'sessions'> | null;
   onPick: (id: Id<'sessions'>) => void;
 }) {
-  const recent = useQuery(api.sessions.recent, {});
+  const [mine] = useState(mySessions);
+  const recent = useQuery(api.sessions.recent, { mine });
   const chosen = sessionId ?? recent?.[0]?._id ?? null;
   const data = useQuery(
     api.sessions.timeline,
@@ -214,6 +216,9 @@ export function Parent({
             value={chosen}
             onChange={(e) => onPick(e.target.value as Id<'sessions'>)}
           >
+            {!recent?.some((s) => s._id === chosen) && (
+              <option value={chosen}>Shared session</option>
+            )}
             {(recent ?? []).map((s) => (
               <option key={s._id} value={s._id}>
                 {s.mode === 'demo' ? 'Judge demo' : 'Live session'} ·{' '}

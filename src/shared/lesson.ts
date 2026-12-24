@@ -114,7 +114,7 @@ const SPOKEN: [MisconceptionId, RegExp][] = [
   ['subtracts', /\b(take away|takes away|minus|subtract|subtracting)\b/],
 ];
 const NEGATION =
-  /\b(not|never|instead of|rather than|shouldn't|don't|doesn't|isn't|can't)\b/;
+  /\b(not|no|never|without|won't|instead of|rather than|shouldn't|don't|doesn't|isn't|can't)\b/;
 
 /**
  * Misconceptions a pupil voices while thinking aloud. A clause that rejects the

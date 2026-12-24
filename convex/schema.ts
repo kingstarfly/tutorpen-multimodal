@@ -20,7 +20,7 @@ export default defineSchema({
     endedAtMs: v.optional(v.number()),
     audio: v.optional(v.id('_storage')),
     archive: v.optional(v.id('_storage')),
-  }).index('by_started', ['startedAt']),
+  }).index('by_mode_started', ['mode', 'startedAt']),
 
   strokes: defineTable({
     sessionId: v.id('sessions'),

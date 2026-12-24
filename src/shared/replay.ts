@@ -70,6 +70,9 @@ export function pauses(
 ): { startMs: number; endMs: number }[] {
   const busy = [
     ...strokes.map((s) => [s.startMs, s.endMs]),
+    ...strokes.flatMap((s) =>
+      s.erasedAtMs === undefined ? [] : [[s.erasedAtMs, s.erasedAtMs]],
+    ),
     ...utterances.map((u) => [u.startMs, u.endMs]),
     ...events.map((e) => [e.atMs, e.atMs]),
   ].sort((a, b) => a[0] - b[0]);

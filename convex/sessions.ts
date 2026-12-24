@@ -26,21 +26,37 @@ export const start = mutation({
 export const finish = mutation({
   args: { sessionId: v.id('sessions'), atMs: v.number() },
   handler: async (ctx, { sessionId, atMs }) => {
-    await openSession(ctx, sessionId, atMs);
-    await ctx.db.patch(sessionId, { endedAtMs: atMs });
+    // A late finish still closes the session, at the last moment it may hold.
+    await openSession(ctx, sessionId, 0);
+    await ctx.db.patch(sessionId, {
+      endedAtMs: Math.max(0, Math.min(atMs, MAX_SESSION_MS)),
+    });
     await ctx.scheduler.runAfter(0, internal.sessions.archive, { sessionId });
     await ctx.scheduler.runAfter(0, internal.parent.notify, { sessionId });
   },
 });
 
+/**
+ * Sessions the parent view may list: the ones this browser made, plus recent
+ * judge demos, which hold only scripted fictional work. A live pupil's session
+ * is reachable only by its id.
+ */
 export const recent = query({
-  args: {},
-  handler: async (ctx) => {
-    const sessions = await ctx.db
+  args: { mine: v.array(v.id('sessions')) },
+  handler: async (ctx, { mine }) => {
+    const own = await Promise.all(
+      mine.slice(0, 12).map((id) => ctx.db.get(id)),
+    );
+    const demos = await ctx.db
       .query('sessions')
-      .withIndex('by_started')
+      .withIndex('by_mode_started', (q) => q.eq('mode', 'demo'))
       .order('desc')
-      .take(12);
+      .take(6);
+    const seen = new Set<string>();
+    const sessions = [...own, ...demos]
+      .filter((s) => s !== null)
+      .filter((s) => !seen.has(s._id) && seen.add(s._id))
+      .sort((a, b) => b.startedAt - a.startedAt);
     return sessions.map((s) => ({
       _id: s._id,
       mode: s.mode,

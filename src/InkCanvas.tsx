@@ -33,11 +33,15 @@ export function InkCanvas({
   const [live, setLive] = useState<Point[]>([]);
 
   const at = (e: PointerEvent): Point => {
-    const box = svg.current!.getBoundingClientRect();
+    // The page is letterboxed inside the element, so map through the SVG's own
+    // transform rather than the element's box.
+    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(
+      svg.current!.getScreenCTM()!.inverse(),
+    );
     const clamp = (n: number, max: number) => Math.max(0, Math.min(max, n));
     return {
-      x: clamp(((e.clientX - box.left) / box.width) * PAGE_W, PAGE_W),
-      y: clamp(((e.clientY - box.top) / box.height) * PAGE_H, PAGE_H),
+      x: clamp(p.x, PAGE_W),
+      y: clamp(p.y, PAGE_H),
       t: Math.round(now!()),
     };
   };

@@ -19,6 +19,7 @@ import {
 import { api } from '../convex/_generated/api';
 import type { Id } from '../convex/_generated/dataModel';
 import { Explainer } from './Explainer';
+import { rememberSession } from './mine';
 import { InkCanvas } from './InkCanvas';
 import { demoScript } from './shared/demo';
 import { LESSON, type Phase } from './shared/lesson';
@@ -110,6 +111,7 @@ export function Studio({
       setMode(kind);
       clock.current.demo = kind === 'demo';
       starting.current = startSession({ mode: kind }).then((id) => {
+        rememberSession(id);
         run.current = { id, mode: kind };
         return run.current;
       });
@@ -215,15 +217,20 @@ export function Studio({
       const audio = await voice.stop();
       const id = await send(async (r) => {
         if (audio && audio.size > 0) {
-          const response = await fetch(await uploadUrl({ sessionId: r.id }), {
-            method: 'POST',
-            headers: { 'Content-Type': audio.type || 'audio/webm' },
-            body: audio,
-          });
-          const { storageId } = (await response.json()) as {
-            storageId: Id<'_storage'>;
-          };
-          await attachAudio({ sessionId: r.id, audio: storageId });
+          // The replay matters more than the recording: finish without it.
+          try {
+            const response = await fetch(await uploadUrl({ sessionId: r.id }), {
+              method: 'POST',
+              headers: { 'Content-Type': audio.type || 'audio/webm' },
+              body: audio,
+            });
+            const { storageId } = (await response.json()) as {
+              storageId: Id<'_storage'>;
+            };
+            await attachAudio({ sessionId: r.id, audio: storageId });
+          } catch (error) {
+            console.error(error);
+          }
         }
         await finishSession({ sessionId: r.id, atMs });
         return r.id;

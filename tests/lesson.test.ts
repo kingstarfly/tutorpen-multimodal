@@ -64,6 +64,7 @@ describe('think aloud', () => {
     expect(spokenMisconceptions(text)).toEqual([]);
     expect(soundsLikeSelfCorrection(text)).toBe(true);
     expect(spokenMisconceptions('It is not minus, I multiply')).toEqual([]);
+    expect(spokenMisconceptions('There’s no need to add them')).toEqual([]);
   });
   it('still flags the operation after an unrelated negation', () => {
     expect(spokenMisconceptions('I am not sure. I add them')).toEqual(['adds']);
@@ -91,8 +92,12 @@ describe('replay', () => {
   });
   it('finds silent gaps and turns the page at the retry', () => {
     const events = [ev({ kind: 'retryStarted', atMs: 9000, phase: 'retry' })];
-    expect(pauses([stroke], [], events)).toEqual([
+    expect(pauses([{ ...stroke, erasedAtMs: undefined }], [], events)).toEqual([
       { startMs: 2000, endMs: 9000 },
+    ]);
+    // Rubbing out is activity, so it splits the silence.
+    expect(pauses([{ ...stroke, erasedAtMs: 4000 }], [], events)).toEqual([
+      { startMs: 4000, endMs: 9000 },
     ]);
     expect(phaseAt(events, 8999)).toBe('guided');
     expect(phaseAt(events, 9000)).toBe('retry');

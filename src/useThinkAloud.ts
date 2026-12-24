@@ -1,5 +1,5 @@
 import { useAction } from 'convex/react';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../convex/_generated/api';
 
 const WORKLET = `class Pcm extends AudioWorkletProcessor{constructor(){super();this.b=[];this.n=0}
@@ -24,6 +24,8 @@ export function useThinkAloud(now: () => number) {
   const [state, setState] = useState<'off' | 'starting' | 'on'>('off');
   const [partial, setPartial] = useState('');
   const [problem, setProblem] = useState('');
+  /** The latest recording, kept when listening stops before the session ends. */
+  const saved = useRef<Blob | null>(null);
   const live = useRef<{ stop: () => Promise<Blob | null> } | null>(null);
 
   const start = useCallback(
@@ -98,9 +100,9 @@ export function useThinkAloud(now: () => number) {
           await done;
           tracks.forEach((t) => t.stop());
           await audio.close();
-          return chunks.length
-            ? new Blob(chunks, { type: recorder?.mimeType })
-            : null;
+          if (chunks.length)
+            saved.current = new Blob(chunks, { type: recorder?.mimeType });
+          return saved.current;
         };
         socket.onclose = () => {
           if (live.current) void stop();
@@ -123,8 +125,10 @@ export function useThinkAloud(now: () => number) {
   );
 
   const stop = useCallback(
-    async () => (await live.current?.stop()) ?? null,
+    async () => (await live.current?.stop()) ?? saved.current,
     [],
   );
+  // Leaving the studio must release the microphone.
+  useEffect(() => () => void live.current?.stop(), []);
   return { state, partial, problem, start, stop };
 }

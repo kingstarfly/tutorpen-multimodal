@@ -66,7 +66,7 @@ export const undo = mutation({
       .take(MAX_STROKES);
     const targets = strokes
       .filter((s) => s.phase === phase && s.erasedAtMs === undefined)
-      .slice(0, Math.max(1, Math.min(count, 40)));
+      .slice(0, Math.max(1, count));
     for (const s of targets) await ctx.db.patch(s._id, { erasedAtMs: atMs });
     const recent = events.some(
       (e) => e.kind === 'selfCorrection' && Math.abs(atMs - e.atMs) < 4000,
