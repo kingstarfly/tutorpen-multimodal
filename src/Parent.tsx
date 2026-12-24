@@ -31,6 +31,7 @@ const MOMENT: Record<TimelineEvent['kind'], string> = {
   explainer: 'Explanation',
   coaching: 'Tutor help',
   misread: 'Tutor misread',
+  sketch: 'Tutor drew',
 };
 
 function Radar({ rows }: { rows: RadarRow[] }) {

@@ -193,7 +193,13 @@ export function Studio({
         }).catch(() => null),
         new Promise<null>((r) => setTimeout(() => r(null), 7500)),
       ]);
-      if (turn.current === mine) tell(worded ?? authored, tag);
+      if (turn.current !== mine) return;
+      // The tutor chose to draw: its pen moves as it starts to speak.
+      if (worded?.draw === 'circle' && inkCount.current > 0)
+        setSlipAt(inkCount.current - 1);
+      if (worded?.draw === 'bar') setStage((n) => Math.max(n, 1));
+      if (worded?.draw === 'cuts') setStage(2);
+      tell(worded?.text ?? authored, tag);
     },
     [now, tell, tutorSay],
   );

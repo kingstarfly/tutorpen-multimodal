@@ -18,7 +18,8 @@ export type EventKind =
   | 'retryStarted'
   | 'explainer'
   | 'coaching'
-  | 'misread';
+  | 'misread'
+  | 'sketch';
 export type TimelineEvent = {
   phase: Phase;
   atMs: number;
@@ -140,7 +141,8 @@ export function transfer(events: TimelineEvent[]): Transfer {
         e.kind === 'hint' ||
         e.kind === 'explainer' ||
         e.kind === 'misconception' ||
-        e.kind === 'coaching',
+        e.kind === 'coaching' ||
+        e.kind === 'sketch',
     ) || answers.some((e) => !e.correct);
   return helped ? 'withSupport' : 'independent';
 }

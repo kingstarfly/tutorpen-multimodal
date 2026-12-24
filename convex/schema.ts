@@ -61,6 +61,7 @@ export default defineSchema({
       v.literal('explainer'),
       v.literal('coaching'),
       v.literal('misread'),
+      v.literal('sketch'),
     ),
     text: v.string(),
     misconception: v.optional(misconception),

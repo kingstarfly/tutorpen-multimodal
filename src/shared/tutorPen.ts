@@ -1,4 +1,4 @@
-import type { BarModel, Phase } from './lesson';
+import { SKETCHES, type BarModel, type Phase, type Sketch } from './lesson';
 import type { Stroke, TimelineEvent } from './replay';
 
 type XY = { x: number; y: number };
@@ -219,6 +219,9 @@ export function tutorDrawing(
   return { strokes, labels };
 }
 
+const drew = (e: TimelineEvent, sketch: Sketch) =>
+  e.kind === 'sketch' && e.text.startsWith(SKETCHES[sketch]);
+
 /** The tutor's pen at time `t` of a stored session, for the parent replay. */
 export function tutorStateAt(
   strokes: Stroke[],
@@ -228,7 +231,10 @@ export function tutorStateAt(
 ): TutorState {
   const seen = events.filter((e) => e.phase === phase && e.atMs <= t);
   const slip = seen.findLast(
-    (e) => e.kind === 'misconception' || (e.kind === 'answer' && !e.correct),
+    (e) =>
+      e.kind === 'misconception' ||
+      (e.kind === 'answer' && !e.correct) ||
+      drew(e, 'circle'),
   );
   const visible = strokes.filter(
     (s) =>
@@ -249,9 +255,18 @@ export function tutorStateAt(
     );
   return {
     slipAt: target && visible.includes(target) ? visible.indexOf(target) : null,
-    stage: seen.some((e) => e.kind === 'explainer')
-      ? 2
-      : Math.min(2, seen.filter((e) => e.kind === 'hint').length),
+    // In order, as the live pen moved: a hint adds a step, a sketch sets one.
+    stage: seen.reduce(
+      (n, e) =>
+        e.kind === 'explainer' || drew(e, 'cuts')
+          ? 2
+          : e.kind === 'hint'
+            ? Math.min(2, n + 1)
+            : drew(e, 'bar')
+              ? Math.max(n, 1)
+              : n,
+      0,
+    ),
     solved: seen.some((e) => e.kind === 'answer' && e.correct),
   };
 }

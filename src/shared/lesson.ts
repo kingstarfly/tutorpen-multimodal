@@ -202,6 +202,28 @@ export function tutorLine(cue: Cue, phase: Phase): string {
     : 'Not yet. Read the question again and say what is being split.';
 }
 
+/** What the tutor can draw on the page when it chooses to in conversation. */
+export const SKETCHES = {
+  bar: 'Tutor sketched a bar model of the question.',
+  cuts: 'Tutor cut the bar model into equal pieces.',
+  circle: 'Tutor circled the last line of working.',
+} as const;
+export type Sketch = keyof typeof SKETCHES;
+
+/** Splits a model reply into its spoken words and the drawing it asked for. */
+export function splitSketch(reply: string): {
+  text: string;
+  draw: Sketch | null;
+} {
+  const asked = reply.match(/\bDRAW:\s*(\w+)/i);
+  const draw = asked?.[1].toLowerCase();
+  return {
+    // The model sometimes puts the line mid-reply; the words after it stay.
+    text: reply.replace(/\s*\bDRAW:\s*\w*\s*/gi, ' ').trim(),
+    draw: draw && draw in SKETCHES ? (draw as Sketch) : null,
+  };
+}
+
 /** A model reply is spoken only if it is short, plain and keeps the answer back. */
 export function safeToSay(text: string, question: Question): boolean {
   const said = text.toLowerCase();
