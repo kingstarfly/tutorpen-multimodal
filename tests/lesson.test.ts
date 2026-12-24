@@ -345,6 +345,18 @@ describe('tutor voice', () => {
     });
     expect(tutorStateAt(strokes, events, 'guided', 350).stage).toBe(1);
     expect(tutorStateAt(strokes, events, 'guided', 450).stage).toBe(2);
+    // A hint after the tutor's own bar adds the cuts, as it does live.
+    expect(
+      tutorStateAt(
+        strokes,
+        [
+          sketch(`${SKETCHES.bar} Tutor said: “Look at the bar.”`, 300),
+          ev({ kind: 'hint', atMs: 350 }),
+        ],
+        'guided',
+        400,
+      ).stage,
+    ).toBe(2);
     expect(
       transfer([
         ev({ kind: 'sketch', atMs: 40, phase: 'retry', text: SKETCHES.bar }),

@@ -232,7 +232,7 @@ export const say = action({
         await ctx.runMutation(internal.tutor.noteHelp, {
           ...note,
           kind: 'sketch',
-          text: SKETCHES[draw],
+          text: `${SKETCHES[draw]} Tutor said: “${text}”`,
         });
       else if (
         args.phase === 'retry' &&
