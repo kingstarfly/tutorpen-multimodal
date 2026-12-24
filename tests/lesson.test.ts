@@ -7,6 +7,8 @@ import {
   checkAnswer,
   reduce,
   safeToSay,
+  SKETCHES,
+  splitSketch,
   tutorLine,
   soundsLikeSelfCorrection,
   spokenMisconceptions,
@@ -303,6 +305,52 @@ describe('tutor voice', () => {
       true,
     );
     expect(mentionsMaths('Try drawing the ribbon in thirds.')).toBe(true);
+  });
+  it('reads the drawing a model reply asks for and keeps it out of the speech', () => {
+    expect(
+      splitSketch('Let me sketch it. What do you notice?\nDRAW: bar'),
+    ).toEqual({ text: 'Let me sketch it. What do you notice?', draw: 'bar' });
+    expect(splitSketch('Look again here. draw: Circle')).toEqual({
+      text: 'Look again here.',
+      draw: 'circle',
+    });
+    expect(
+      splitSketch('I will cut it. DRAW: cuts What do you notice?'),
+    ).toEqual({
+      text: 'I will cut it. What do you notice?',
+      draw: 'cuts',
+    });
+    expect(splitSketch('Keep going.\nDRAW: pizza').draw).toBeNull();
+    expect(splitSketch('You could draw a square.').draw).toBeNull();
+  });
+  it('replays a drawing the tutor chose to make, and counts it as support', () => {
+    const strokes = [
+      {
+        phase: 'guided' as const,
+        startMs: 100,
+        points: [{ x: 1, y: 1, t: 100 }],
+      },
+    ] as Parameters<typeof tutorStateAt>[0];
+    const sketch = (text: string, atMs: number) =>
+      ev({ kind: 'sketch', atMs, text });
+    const events = [
+      sketch(SKETCHES.circle, 200),
+      sketch(SKETCHES.bar, 300),
+      sketch(SKETCHES.cuts, 400),
+    ];
+    expect(tutorStateAt(strokes, events, 'guided', 250)).toEqual({
+      slipAt: 0,
+      stage: 0,
+      solved: false,
+    });
+    expect(tutorStateAt(strokes, events, 'guided', 350).stage).toBe(1);
+    expect(tutorStateAt(strokes, events, 'guided', 450).stage).toBe(2);
+    expect(
+      transfer([
+        ev({ kind: 'sketch', atMs: 40, phase: 'retry', text: SKETCHES.bar }),
+        ev({ kind: 'answer', atMs: 50, correct: true, phase: 'retry' }),
+      ]),
+    ).toBe('withSupport');
   });
   it('refuses a model reply that gives the answer away or is not plain speech', () => {
     const q = LESSON.guided;

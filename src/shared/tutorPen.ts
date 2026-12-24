@@ -1,4 +1,4 @@
-import type { BarModel, Phase } from './lesson';
+import { SKETCHES, type BarModel, type Phase } from './lesson';
 import type { Stroke, TimelineEvent } from './replay';
 
 type XY = { x: number; y: number };
@@ -228,7 +228,10 @@ export function tutorStateAt(
 ): TutorState {
   const seen = events.filter((e) => e.phase === phase && e.atMs <= t);
   const slip = seen.findLast(
-    (e) => e.kind === 'misconception' || (e.kind === 'answer' && !e.correct),
+    (e) =>
+      e.kind === 'misconception' ||
+      (e.kind === 'answer' && !e.correct) ||
+      (e.kind === 'sketch' && e.text === SKETCHES.circle),
   );
   const visible = strokes.filter(
     (s) =>
@@ -249,9 +252,19 @@ export function tutorStateAt(
     );
   return {
     slipAt: target && visible.includes(target) ? visible.indexOf(target) : null,
-    stage: seen.some((e) => e.kind === 'explainer')
+    stage: seen.some(
+      (e) =>
+        e.kind === 'explainer' ||
+        (e.kind === 'sketch' && e.text === SKETCHES.cuts),
+    )
       ? 2
-      : Math.min(2, seen.filter((e) => e.kind === 'hint').length),
+      : Math.min(
+          2,
+          seen.filter((e) => e.kind === 'hint').length ||
+            Number(
+              seen.some((e) => e.kind === 'sketch' && e.text === SKETCHES.bar),
+            ),
+        ),
     solved: seen.some((e) => e.kind === 'answer' && e.correct),
   };
 }
