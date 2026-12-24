@@ -138,6 +138,8 @@ describe('replay', () => {
     expect(
       pauses([], [spoke], [{ ...events[0], atMs: 3000 + 2 * PAUSE_MS }]),
     ).toEqual([{ startMs: 3000 + TUTOR_TURN_MS, endMs: 3000 + 2 * PAUSE_MS }]);
+    const hint = ev({ kind: 'hint', atMs: 4000 });
+    expect(pauses([], [], [hint, events[0]])).toEqual([]);
     expect(phaseAt(events, 11999)).toBe('guided');
     expect(phaseAt(events, 12000)).toBe('retry');
   });
