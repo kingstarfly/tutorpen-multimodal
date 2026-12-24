@@ -71,12 +71,6 @@ export default defineSchema({
     detail: v.optional(v.string()),
   }).index('by_session', ['sessionId']),
 
-  explainerClips: defineTable({
-    lessonId: v.string(),
-    provider: v.literal('hedra'),
-    video: v.id('_storage'),
-  }).index('by_lesson', ['lessonId']),
-
   // Daily counters that cap what an anonymous visitor can spend.
   usage: defineTable({
     key: v.string(),

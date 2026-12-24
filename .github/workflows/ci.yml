@@ -1,0 +1,37 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.24.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm format:check
+      - run: pnpm test
+      - name: Start a local Convex backend
+        run: |
+          CONVEX_AGENT_MODE=anonymous pnpm exec convex dev > convex.log 2>&1 &
+          for i in $(seq 1 90); do
+            grep -q 'Convex functions ready' convex.log && exit 0
+            sleep 2
+          done
+          cat convex.log
+          exit 1
+      - run: pnpm build
+      - run: pnpm exec playwright install --with-deps chromium webkit
+      - run: pnpm test:e2e
+      - if: failure()
+        run: cat convex.log
