@@ -191,7 +191,10 @@ export const say = action({
         // Usually the pupil guessed the answer and the reply echoed it.
         return args.kind === 'chat' &&
           args.said &&
-          (/\d+\s*\/\s*\d+/.test(args.said) ||
+          // A fraction that is not one of the question's own numbers.
+          ((args.said.match(/\d+\s*\/\s*\d+/g) ?? []).some(
+            (f) => !question.prompt.includes(f.replace(/\s/g, '')),
+          ) ||
             args.said.toLowerCase().includes(question.spoken))
           ? 'I can’t say yet. Send it as your answer and I’ll check it with you.'
           : null;
