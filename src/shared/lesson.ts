@@ -195,7 +195,7 @@ export function tutorLine(cue: Cue, phase: Phase): string {
   if (cue.kind === 'fixed') return 'Good catch. Show me the new working.';
   if (cue.kind === 'correct')
     return phase === 'guided'
-      ? 'Yes, that’s it. Now try one on your own, with no hints.'
+      ? 'Yes, that’s it. Now try one on your own.'
       : 'Yes, that’s right. Your grown-up can replay how you got there.';
   return cue.misconception
     ? MISCONCEPTIONS[cue.misconception].nudge
