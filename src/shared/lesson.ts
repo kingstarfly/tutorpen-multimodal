@@ -1,0 +1,141 @@
+export type Phase = 'guided' | 'retry';
+
+export const MISCONCEPTIONS = {
+  adds: {
+    label: 'Adds the fractions',
+    nudge:
+      'You are joining two amounts. Does “half of her piece” join two things, or take part of one?',
+  },
+  subtracts: {
+    label: 'Takes one fraction away',
+    nudge:
+      'You are taking the fraction away from the piece. Is the question asking what is left, or what a part of the piece is?',
+  },
+  topsAndBottoms: {
+    label: 'Combines tops and bottoms',
+    nudge:
+      'You joined the tops and joined the bottoms. Sketch the piece first: what happens to the size of each part when you split it?',
+  },
+  wholeNotPart: {
+    label: 'Takes a part of the whole, not of the piece',
+    nudge:
+      'That is the fraction of a whole one. Which amount is being split here: the whole, or the piece already there?',
+  },
+} as const;
+
+export type MisconceptionId = keyof typeof MISCONCEPTIONS;
+export const MISCONCEPTION_IDS = Object.keys(
+  MISCONCEPTIONS,
+) as MisconceptionId[];
+
+export type Question = {
+  prompt: string;
+  answer: string;
+  hints: string[];
+  wrong: Record<string, MisconceptionId>;
+};
+
+// Fictional examples only.
+export const LESSON: {
+  id: string;
+  title: string;
+  guided: Question;
+  retry: Question;
+} = {
+  id: 'fraction-of-a-fraction',
+  title: 'A fraction of a fraction',
+  guided: {
+    prompt:
+      'Mei has 3/4 of a pizza. She gives 1/2 of her piece to Arun. What fraction of the whole pizza does Arun get?',
+    answer: '3/8',
+    hints: [
+      'Say the question in your own words. Whose piece is being split?',
+      'Draw the pizza in quarters and shade Mei’s piece. Now cut every quarter in half.',
+      '“Of” means taking a part of a part. How many small parts make the whole pizza now, and how many does Arun get?',
+    ],
+    wrong: {
+      '5/4': 'adds',
+      '1/4': 'subtracts',
+      '2/3': 'topsAndBottoms',
+      '1/2': 'wholeNotPart',
+    },
+  },
+  retry: {
+    prompt:
+      'A ribbon is 2/3 m long. Jia uses 1/4 of the ribbon for a card. How long is the piece she uses?',
+    answer: '1/6',
+    hints: [
+      'Which amount is being split: a whole metre, or the ribbon?',
+      'Draw the ribbon in thirds, then cut each third into four.',
+    ],
+    wrong: {
+      '11/12': 'adds',
+      '5/12': 'subtracts',
+      '3/7': 'topsAndBottoms',
+      '1/4': 'wholeNotPart',
+    },
+  },
+};
+
+const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
+
+/** Reads "3/8", "6 / 16", "1 1/4" or "2" into lowest terms, else null. */
+export function reduce(input: string): string | null {
+  const m = input
+    .trim()
+    .replace(/\s*\/\s*/, '/')
+    .match(/^(?:(\d{1,4})\s+)?(\d{1,4})(?:\/(\d{1,4}))?$/);
+  if (!m) return null;
+  const den = m[3] === undefined ? 1 : Number(m[3]);
+  if (den === 0 || (m[1] !== undefined && m[3] === undefined)) return null;
+  const num = Number(m[1] ?? 0) * den + Number(m[2]);
+  const g = gcd(num, den) || 1;
+  return `${num / g}/${den / g}`;
+}
+
+export type AnswerCheck =
+  | { status: 'correct' }
+  | { status: 'unreadable' }
+  | { status: 'wrong'; misconception: MisconceptionId | null };
+
+export function checkAnswer(question: Question, input: string): AnswerCheck {
+  const value = reduce(input);
+  if (value === null) return { status: 'unreadable' };
+  if (value === reduce(question.answer)) return { status: 'correct' };
+  return { status: 'wrong', misconception: question.wrong[value] ?? null };
+}
+
+const SPOKEN: [MisconceptionId, RegExp][] = [
+  [
+    'topsAndBottoms',
+    /\btops?\b.*\bbottoms?\b|\bnumerators?\b.*\bdenominators?\b/,
+  ],
+  ['adds', /\b(add|adds|adding|added|plus|sum)\b/],
+  ['subtracts', /\b(take away|takes away|minus|subtract|subtracting)\b/],
+];
+// A rejection sits right before the operation: "not add", "no need to add".
+const NEGATION =
+  /\b(not|no|never|won't|instead of|rather than|shouldn't|don't|doesn't|isn't|can't)\s+((need|have|going|want|supposed|meant)\s+)?(to\s+)?((just|really|be)\s+)?$/;
+
+/**
+ * Misconceptions a pupil voices while thinking aloud. A clause that rejects the
+ * operation ("not add") is reasoning, not a misconception.
+ */
+export function spokenMisconceptions(text: string): MisconceptionId[] {
+  const found = new Set<MisconceptionId>();
+  for (const clause of text.toLowerCase().split(/[,.;!?]|\bbut\b|\bso\b/)) {
+    for (const [id, pattern] of SPOKEN) {
+      const hit = clause.match(pattern);
+      if (!hit || hit.index === undefined) continue;
+      if (NEGATION.test(clause.slice(0, hit.index))) continue;
+      found.add(id);
+      break;
+    }
+  }
+  return [...found];
+}
+
+export const soundsLikeSelfCorrection = (text: string) =>
+  /\b(wait|oops|actually|no no|i mean|that's wrong|that is wrong)\b/i.test(
+    text,
+  );

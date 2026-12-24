@@ -1,0 +1,43 @@
+{
+  "name": "tutorpen-multimodal",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.24.0",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "pnpm": {
+    "overrides": {
+      "esbuild": "0.28.2"
+    }
+  },
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "pnpm check && vite build",
+    "check": "tsc --noEmit && tsc --noEmit -p convex",
+    "format:check": "prettier --check src convex tests index.html hackathon.md '*.ts' '*.json' '*.yaml'",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "format": "prettier --write src convex tests index.html hackathon.md '*.ts' '*.json' '*.yaml'",
+    "convex:local": "CONVEX_AGENT_MODE=anonymous convex dev"
+  },
+  "dependencies": {
+    "@sentry/react": "10.78.2",
+    "convex": "1.51.2",
+    "lucide-react": "0.468.0",
+    "react": "19.2.3",
+    "react-dom": "19.2.3"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.56.1",
+    "@types/node": "24.19.5",
+    "@types/react": "19.2.7",
+    "@types/react-dom": "19.2.3",
+    "@vitejs/plugin-react": "5.1.2",
+    "prettier": "3.7.4",
+    "typescript": "5.9.3",
+    "vite": "7.3.8",
+    "vitest": "4.1.12"
+  }
+}
