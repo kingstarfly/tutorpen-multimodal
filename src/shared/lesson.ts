@@ -191,6 +191,9 @@ export function safeToSay(text: string, question: Question): boolean {
     text.length <= 260 &&
     !/[*#_`<>]/.test(text) &&
     !said.includes(question.spoken) &&
-    !new RegExp(`(^|[^\\d/])${question.answer}([^\\d/]|$)`).test(said)
+    // Any fraction worth the same as the answer, such as 6/16 or "3 / 8".
+    !(said.match(/\d+\s*\/\s*\d+/g) ?? []).some(
+      (f) => reduce(f) === reduce(question.answer),
+    )
   );
 }

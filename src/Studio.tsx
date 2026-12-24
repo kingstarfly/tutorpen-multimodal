@@ -115,11 +115,11 @@ export function Studio({
     (text: string, cue: string) => {
       turn.current++;
       setThinking(false);
-      if (said.current !== text) speak(text);
+      if (said.current !== text || !isSpeaking()) speak(text);
       said.current = text;
       setSaying({ text, cue });
     },
-    [speak],
+    [isSpeaking, speak],
   );
 
   /**
@@ -357,6 +357,8 @@ export function Studio({
     const at = now();
     setTyped('');
     if (reduce(text) !== null && !solved) return void check(text, at);
+    if (/^[\d\s/]+$/.test(text))
+      return tell('Write your answer as a fraction, like 2/5.', 'unreadable');
     void say(text, at, at + 400, 'typed');
   };
   const toggleMic = () => {

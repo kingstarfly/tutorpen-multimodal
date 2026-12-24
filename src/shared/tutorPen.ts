@@ -237,7 +237,12 @@ export function tutorStateAt(
   );
   const target =
     slip &&
-    strokes.findLast((s) => s.phase === phase && s.startMs <= slip.atMs);
+    strokes.findLast(
+      (s) =>
+        s.phase === phase &&
+        s.startMs <= slip.atMs &&
+        (s.erasedAtMs === undefined || s.erasedAtMs > slip.atMs),
+    );
   return {
     slipAt: target && visible.includes(target) ? visible.indexOf(target) : null,
     stage: seen.some((e) => e.kind === 'explainer')

@@ -246,6 +246,9 @@ describe('tutor pen', () => {
       solved: false,
     });
     expect(tutorStateAt(strokes, events, 'guided', 1000).slipAt).toBeNull();
+    // A slip after the rub-out lands on the working that is still there.
+    const later = [{ ...events[0], atMs: 950 }];
+    expect(tutorStateAt(strokes, later, 'guided', 1000).slipAt).toBe(0);
   });
 });
 
@@ -257,6 +260,7 @@ describe('tutor voice', () => {
     ).toBe(true);
     expect(safeToSay('It is 3/8.', q)).toBe(false);
     expect(safeToSay('So you get three eighths!', q)).toBe(false);
+    expect(safeToSay('That makes 6 / 16 of it.', q)).toBe(false);
     expect(safeToSay('**Look** here', q)).toBe(false);
     expect(safeToSay('Mei has 3/4 of a pizza, look again.', q)).toBe(true);
     for (const id of MISCONCEPTION_IDS)

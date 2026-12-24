@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 export function useTutorVoice() {
   const [muted, setMuted] = useState(false);
   const [speaking, setSpeaking] = useState(false);
-  const state = useRef({ muted: false, speaking: false, timer: 0 });
+  const state = useRef({ muted: false, speaking: false, timer: 0, echo: 0 });
   const synth = typeof speechSynthesis === 'undefined' ? null : speechSynthesis;
 
   const speak = useCallback(
@@ -17,8 +17,15 @@ export function useTutorVoice() {
       words.pitch = 1.08;
       const set = (on: boolean) => {
         clearTimeout(state.current.timer);
-        state.current.speaking = on;
+        clearTimeout(state.current.echo);
         setSpeaking(on);
+        // The transcript of the tutor's last words arrives a moment after them.
+        if (on) state.current.speaking = true;
+        else
+          state.current.echo = window.setTimeout(
+            () => (state.current.speaking = false),
+            1500,
+          );
       };
       words.onstart = () => {
         set(true);
