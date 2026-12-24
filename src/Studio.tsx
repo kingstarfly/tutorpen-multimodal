@@ -1,17 +1,18 @@
-import { useMutation } from 'convex/react';
+import { useAction, useMutation } from 'convex/react';
 import {
-  Eraser,
+  ArrowUp,
   Lightbulb,
   Mic,
-  MicOff,
   Play,
-  Presentation,
-  Send,
+  Square,
   Undo2,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type FormEvent,
@@ -22,20 +23,28 @@ import { Explainer } from './Explainer';
 import { rememberSession } from './mine';
 import { InkCanvas } from './InkCanvas';
 import { demoScript } from './shared/demo';
-import { LESSON, type Phase } from './shared/lesson';
+import {
+  LESSON,
+  LISTENING,
+  NEW_QUESTION,
+  WELCOME,
+  checkAnswer,
+  reduce,
+  soundsLikeSelfCorrection,
+  tutorLine,
+  type Cue,
+  type Phase,
+} from './shared/lesson';
 import type { Point } from './shared/replay';
+import { tutorDrawing } from './shared/tutorPen';
 import { useThinkAloud } from './useThinkAloud';
+import { useTutorVoice } from './useTutorVoice';
 
-type Caption = { text: string; flagged: boolean };
-type Coach = { tone: 'nudge' | 'good' | 'hint' | 'plain'; text: string };
+/** What the tutor is saying now. `cue` names why, for tests and styling. */
+type Saying = { text: string; cue: string };
 type Run = {
   id: Id<'sessions'>;
   mode: 'live' | 'demo';
-};
-
-const WELCOME: Coach = {
-  tone: 'plain',
-  text: 'Write your working on the page and say what you are thinking. I listen to both.',
 };
 
 export function Studio({
@@ -54,6 +63,7 @@ export function Studio({
   const startRetry = useMutation(api.studio.startRetry);
   const uploadUrl = useMutation(api.sessions.generateAudioUploadUrl);
   const attachAudio = useMutation(api.sessions.attachAudio);
+  const tutorSay = useAction(api.tutor.say);
 
   const run = useRef<Run | null>(null);
   const starting = useRef<Promise<Run> | null>(null);
@@ -68,10 +78,20 @@ export function Studio({
   const [mode, setMode] = useState<'idle' | 'live' | 'demo'>('idle');
   const [phase, setPhase] = useState<Phase>('guided');
   const [ink, setInk] = useState<Point[][]>([]);
-  const [captions, setCaptions] = useState<Caption[]>([]);
-  const [coach, setCoach] = useState<Coach>(WELCOME);
-  const [answer, setAnswer] = useState('');
+  const [heard, setHeard] = useState('');
+  const [saying, setSaying] = useState<Saying>({
+    text: WELCOME,
+    cue: 'welcome',
+  });
+  const [thinking, setThinking] = useState(false);
   const [typed, setTyped] = useState('');
+  // The tutor's pen: where the slip is, and how much of the bar is drawn.
+  const [slipAt, setSlipAt] = useState<number | null>(null);
+  const [stage, setStage] = useState(0);
+  const inkCount = useRef(0);
+  const phaseNow = useRef<Phase>('guided');
+  const turn = useRef(0);
+  const acks = useRef(0);
   const [solved, setSolved] = useState(false);
   const [wrongs, setWrongs] = useState(0);
   const [hintsLeft, setHintsLeft] = useState(LESSON.guided.hints.length);
@@ -86,6 +106,52 @@ export function Studio({
     return performance.now() - clock.current.t0;
   }, []);
   const voice = useThinkAloud(now);
+  const tutorVoice = useTutorVoice();
+  const { speak, isSpeaking } = tutorVoice;
+  const said = useRef(WELCOME);
+
+  /** The tutor says one thing at a time: on the page, and aloud. */
+  const tell = useCallback(
+    (text: string, cue: string) => {
+      turn.current++;
+      setThinking(false);
+      if (said.current !== text) speak(text);
+      said.current = text;
+      setSaying({ text, cue });
+    },
+    [speak],
+  );
+
+  /**
+   * The tutor reacts: its pen moves at once, then it speaks. A live session
+   * asks Claude for the wording and falls back to the authored line.
+   */
+  const react = useCallback(
+    async (cue: Cue) => {
+      const phase = phaseNow.current;
+      const tag =
+        cue.kind === 'slip'
+          ? `slip:${cue.misconception ?? 'unknown'}`
+          : cue.kind;
+      if (cue.kind === 'slip')
+        setSlipAt(inkCount.current > 0 ? inkCount.current - 1 : null);
+      const authored = tutorLine(cue, phase);
+      if (run.current?.mode !== 'live') return tell(authored, tag);
+      const mine = ++turn.current;
+      setThinking(true);
+      const worded = await Promise.race([
+        tutorSay({
+          phase,
+          kind: cue.kind,
+          misconception:
+            cue.kind === 'slip' ? (cue.misconception ?? undefined) : undefined,
+        }).catch(() => null),
+        new Promise<null>((r) => setTimeout(() => r(null), 4500)),
+      ]);
+      if (turn.current === mine) tell(worded ?? authored, tag);
+    },
+    [tell, tutorSay],
+  );
 
   /** Runs writes one at a time so Convex sees them in the order they happened. */
   const send = useCallback(
@@ -124,6 +190,7 @@ export function Studio({
 
   const stroke = useCallback(
     (points: Point[]) => {
+      inkCount.current++;
       setInk((all) => [...all, points]);
       void send((r) => addStroke({ sessionId: r.id, points }));
     },
@@ -132,7 +199,10 @@ export function Studio({
 
   const undo = useCallback(
     (count: number, atMs: number) => {
+      inkCount.current = Math.max(0, inkCount.current - count);
       setInk((all) => all.slice(0, Math.max(0, all.length - count)));
+      // Rubbing out the circled line rubs out the tutor's circle with it.
+      setSlipAt((at) => (at !== null && at >= inkCount.current ? null : at));
       void send((r) => undoStrokes({ sessionId: r.id, atMs, count }));
     },
     [send, undoStrokes],
@@ -149,13 +219,14 @@ export function Studio({
         addUtterance({ sessionId: r.id, startMs, endMs, text, source }),
       );
       if (!found) return;
-      setCaptions((all) => [
-        ...all.slice(-5),
-        { text, flagged: found.length > 0 },
-      ]);
-      if (found.length > 0) setCoach({ tone: 'nudge', text: found[0].nudge });
+      setHeard(text);
+      if (found.length > 0)
+        return react({ kind: 'slip', misconception: found[0].id });
+      if (soundsLikeSelfCorrection(text)) return react({ kind: 'fixed' });
+      if (!isSpeaking())
+        tell(LISTENING[acks.current++ % LISTENING.length], 'listening');
     },
-    [addUtterance, send],
+    [addUtterance, isSpeaking, react, send, tell],
   );
 
   const check = useCallback(
@@ -163,27 +234,19 @@ export function Studio({
       const result = await send((r) =>
         submitAnswer({ sessionId: r.id, atMs, answer: text }),
       );
-      if (!result) return;
-      if (result.status === 'unreadable')
-        return setCoach({
-          tone: 'plain',
-          text: 'Write your answer as a fraction, like 2/5.',
-        });
-      if (result.status === 'wrong') {
-        setWrongs((n) => n + 1);
-        return setCoach({ tone: 'nudge', text: result.nudge });
+      if (!result || result.status === 'unreadable') return;
+      if (result.status === 'correct') {
+        setSolved(true);
+        return react({ kind: 'correct' });
       }
-      setSolved(true);
-      setAnswer('');
-      setCoach({
-        tone: 'good',
-        text:
-          phase === 'guided'
-            ? 'That is right. Now try one on your own, with no hints.'
-            : 'That is right. Your grown-up can replay how you got there.',
+      setWrongs((n) => n + 1);
+      const local = checkAnswer(LESSON[phaseNow.current], text);
+      return react({
+        kind: 'slip',
+        misconception: local.status === 'wrong' ? local.misconception : null,
       });
     },
-    [phase, send, submitAnswer],
+    [react, send, submitAnswer],
   );
 
   const hint = useCallback(
@@ -191,25 +254,29 @@ export function Studio({
       const text = await send((r) => openHint({ sessionId: r.id, atMs }));
       if (!text) return;
       setHintsLeft((n) => n - 1);
-      setCoach({ tone: 'hint', text });
+      // Each hint adds to the tutor's sketch: the bar, then the cuts.
+      setStage((n) => Math.min(2, n + 1));
+      tell(text, 'hint');
     },
-    [openHint, send],
+    [openHint, send, tell],
   );
 
   const retry = useCallback(
     async (atMs: number) => {
       await send((r) => startRetry({ sessionId: r.id, atMs }));
+      phaseNow.current = 'retry';
+      inkCount.current = 0;
       setPhase('retry');
       setInk([]);
+      setSlipAt(null);
+      setStage(0);
+      setHeard('');
       setSolved(false);
       setWrongs(0);
       setHintsLeft(LESSON.retry.hints.length);
-      setCoach({
-        tone: 'plain',
-        text: 'A new question. Think aloud as you go.',
-      });
+      tell(NEW_QUESTION, 'retry');
     },
-    [send, startRetry],
+    [send, startRetry, tell],
   );
 
   const finish = useCallback(
@@ -243,30 +310,29 @@ export function Studio({
   const playDemo = useCallback(() => {
     if (mode !== 'idle') return;
     begin('demo');
-    setCoach({
-      tone: 'plain',
-      text: 'Judge demo: a fictional pupil thinks aloud while writing.',
-    });
+    tell('Watch: a pupil thinks aloud while writing, and I answer.', 'demo');
     const speed =
       Number(new URLSearchParams(location.search).get('speed')) || 1;
     for (const step of demoScript()) {
       timers.current.push(
-        window.setTimeout(() => {
-          demoClock.current = step.at;
-          if (step.type === 'stroke') stroke(step.points);
-          else if (step.type === 'say')
-            void say(step.text, step.at, step.endMs, 'demo');
-          else if (step.type === 'answer') {
-            setAnswer(step.text);
-            void check(step.text, step.at);
-          } else if (step.type === 'undo') undo(step.count, step.at);
-          else if (step.type === 'hint') void hint(step.at);
-          else if (step.type === 'retry') void retry(step.at);
-          else void finish(step.at);
-        }, step.at / speed),
+        window.setTimeout(
+          () => {
+            demoClock.current = step.at;
+            if (step.type === 'stroke') stroke(step.points);
+            else if (step.type === 'say')
+              void say(step.text, step.at, step.endMs, 'demo');
+            else if (step.type === 'answer') void check(step.text, step.at);
+            else if (step.type === 'undo') undo(step.count, step.at);
+            else if (step.type === 'hint') void hint(step.at);
+            else if (step.type === 'retry') void retry(step.at);
+            else void finish(step.at);
+          },
+          // The tutor answers once the pupil has finished the sentence.
+          (step.type === 'say' ? step.endMs : step.at) / speed,
+        ),
       );
     }
-  }, [begin, check, finish, hint, mode, retry, say, stroke, undo]);
+  }, [begin, check, finish, hint, mode, retry, say, stroke, tell, undo]);
 
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
   useEffect(() => {
@@ -282,19 +348,16 @@ export function Studio({
   };
   const stuck = wrongs >= 2 || hintsLeft === 0;
 
-  const onAnswer = (e: FormEvent) => {
-    e.preventDefault();
-    if (!answer.trim() || busy) return;
-    live();
-    void check(answer, now());
-  };
+  /** One box: a fraction is an answer, anything else is thinking aloud. */
   const onTyped = (e: FormEvent) => {
     e.preventDefault();
-    if (!typed.trim() || busy) return;
+    const text = typed.trim();
+    if (!text || busy) return;
     live();
     const at = now();
-    void say(typed, at, at + 400, 'typed');
     setTyped('');
+    if (reduce(text) !== null && !solved) return void check(text, at);
+    void say(text, at, at + 400, 'typed');
   };
   const toggleMic = () => {
     if (voice.state === 'on') return void voice.stop();
@@ -302,97 +365,87 @@ export function Studio({
     void starting.current?.then(() =>
       voice.start(
         (heard) =>
+          // The microphone also hears the tutor's voice; that is not the pupil.
+          isSpeaking() ||
           void say(heard.text, heard.startMs, heard.endMs, 'assemblyai'),
       ),
     );
   };
 
+  const drawing = useMemo(
+    () => tutorDrawing(ink, { slipAt, stage, solved }, question.model),
+    [ink, question, slipAt, solved, stage],
+  );
+  const done = finished !== null;
+  const listening = voice.state === 'on';
+
   return (
-    <main className="book">
-      <section className="page page-left" aria-label="Question and coach">
+    <main className="studio">
+      <section className="stage" aria-label="Question and tutor">
         <p className="eyebrow">
-          {phase === 'guided'
-            ? 'Question 1 · with your coach'
-            : 'Question 2 · on your own'}
+          {phase === 'guided' ? 'Question 1 of 2' : 'Question 2 · on your own'}
         </p>
         <h1 className="question">{question.prompt}</h1>
 
-        <div
-          className={`coach coach-${coach.tone}`}
-          role="status"
-          aria-live="polite"
-        >
-          <span className="coach-who">TutorPen</span>
-          <p>{coach.text}</p>
-        </div>
-
-        <div className="voice" aria-label="Think aloud">
-          <div className="voice-head">
-            <button
-              className={voice.state === 'on' ? 'chip chip-on' : 'chip'}
-              onClick={toggleMic}
-              disabled={busy || voice.state === 'starting' || finished !== null}
-            >
-              {voice.state === 'on' ? <MicOff size={16} /> : <Mic size={16} />}
-              {voice.state === 'on'
-                ? 'Stop listening'
-                : voice.state === 'starting'
-                  ? 'Starting…'
-                  : 'Think aloud'}
-            </button>
-            {voice.state === 'on' && (
-              <span className="pulse" aria-hidden="true" />
-            )}
-          </div>
-          <ul className="captions" aria-label="What you said">
-            {captions.map((c, i) => (
-              <li key={i} className={c.flagged ? 'flagged' : ''}>
-                {c.text}
-              </li>
+        <div className="tutor" data-cue={saying.cue}>
+          <span
+            className={`orb${tutorVoice.speaking ? ' orb-speaking' : ''}${thinking ? ' orb-thinking' : ''}${listening ? ' orb-listening' : ''}`}
+            aria-hidden="true"
+          />
+          <p
+            className="tutor-says"
+            role="status"
+            aria-live="polite"
+            key={saying.text}
+          >
+            {saying.text.split(' ').map((word, i) => (
+              <span key={i} style={{ animationDelay: `${i * 70}ms` }}>
+                {word}{' '}
+              </span>
             ))}
-            {voice.partial && <li className="partial">{voice.partial}</li>}
-            {captions.length === 0 && !voice.partial && (
-              <li className="muted">
-                Your spoken thinking shows here, lined up with your ink.
-              </li>
-            )}
-          </ul>
-          {voice.problem && <p className="problem">{voice.problem}</p>}
-          <form className="row" onSubmit={onTyped}>
-            <input
-              value={typed}
-              onChange={(e) => setTyped(e.target.value)}
-              placeholder="No mic? Type your thinking"
-              aria-label="Type your thinking"
-              maxLength={300}
-              disabled={busy || finished !== null}
-            />
-            <button
-              className="icon-button"
-              aria-label="Add thinking"
-              disabled={busy || !typed.trim()}
-            >
-              <Send size={18} />
-            </button>
-          </form>
+          </p>
+          <button
+            className="mute"
+            onClick={tutorVoice.toggle}
+            aria-label={
+              tutorVoice.muted ? 'Turn the tutor’s voice on' : 'Mute the tutor'
+            }
+            aria-pressed={tutorVoice.muted}
+          >
+            {tutorVoice.muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+          </button>
         </div>
 
-        {mode === 'idle' && (
-          <button className="demo-button" onClick={playDemo}>
-            <Play size={18} /> Play the judge demo
+        {stuck && !solved && !busy && (
+          <button
+            className="quiet"
+            onClick={() => {
+              live();
+              setExplaining(true);
+              setStage(2);
+              const atMs = now();
+              void send((r) => openExplainer({ sessionId: r.id, atMs }));
+            }}
+          >
+            Show me a picture
           </button>
         )}
-        {problem && <p className="problem">{problem}</p>}
+        {mode === 'idle' && (
+          <button className="quiet demo" onClick={playDemo}>
+            <Play size={16} /> Play the judge demo
+          </button>
+        )}
       </section>
 
-      <section className="page page-right" aria-label="Working page">
+      <section className="desk" aria-label="Working page">
         <div className="paper">
           <InkCanvas
             ink={ink}
+            tutor={drawing}
             label="Your working"
-            now={busy || finished !== null ? undefined : now}
+            now={busy || done ? undefined : now}
             onStroke={
-              busy || finished !== null
+              busy || done
                 ? undefined
                 : (points) => {
                     live();
@@ -403,50 +456,18 @@ export function Studio({
           {ink.length === 0 && (
             <p className="paper-empty handwriting">Write your working here</p>
           )}
-        </div>
-
-        <div className="tools">
-          <button
-            className="chip"
-            onClick={() => undo(1, now())}
-            disabled={busy || ink.length === 0 || finished !== null}
-          >
-            <Undo2 size={16} /> Undo
-          </button>
-          <button
-            className="chip"
-            onClick={() => undo(ink.length, now())}
-            disabled={busy || ink.length === 0 || finished !== null}
-          >
-            <Eraser size={16} /> Clear
-          </button>
-          <button
-            className="chip"
-            onClick={() => {
-              live();
-              void hint(now());
-            }}
-            disabled={busy || hintsLeft === 0 || solved || finished !== null}
-          >
-            <Lightbulb size={16} /> Hint ({hintsLeft})
-          </button>
-          {stuck && !solved && (
+          {ink.length > 0 && !busy && !done && (
             <button
-              className="chip chip-accent"
-              disabled={busy}
-              onClick={() => {
-                live();
-                setExplaining(true);
-                const atMs = now();
-                void send((r) => openExplainer({ sessionId: r.id, atMs }));
-              }}
+              className="icon-button paper-undo"
+              onClick={() => undo(1, now())}
+              aria-label="Undo"
             >
-              <Presentation size={16} /> Show me a picture
+              <Undo2 size={18} />
             </button>
           )}
         </div>
 
-        {finished ? (
+        {done ? (
           <button className="primary" onClick={() => onFinished(finished)}>
             Open the parent replay
           </button>
@@ -463,22 +484,51 @@ export function Studio({
               : 'Finish and share with my grown-up'}
           </button>
         ) : (
-          <form className="row answer" onSubmit={onAnswer}>
-            <label htmlFor="answer">My answer</label>
+          <form className="dock" onSubmit={onTyped}>
+            <button
+              type="button"
+              className={listening ? 'mic mic-on' : 'mic'}
+              onClick={toggleMic}
+              disabled={busy || voice.state === 'starting'}
+              aria-label={listening ? 'Stop listening' : 'Talk to your tutor'}
+            >
+              {listening ? <Square size={20} /> : <Mic size={24} />}
+            </button>
             <input
-              id="answer"
-              value={answer}
-              onChange={(e) => setAnswer(e.target.value)}
-              placeholder="e.g. 2/5"
-              inputMode="text"
+              value={typed}
+              onChange={(e) => setTyped(e.target.value)}
+              placeholder="Answer or thinking"
+              aria-label="Answer or thinking"
               autoComplete="off"
-              maxLength={12}
+              maxLength={300}
               disabled={busy}
             />
-            <button className="primary" disabled={busy || !answer.trim()}>
-              Check
+            <button
+              className="icon-button send"
+              aria-label="Send"
+              disabled={busy || !typed.trim()}
+            >
+              <ArrowUp size={20} />
+            </button>
+            <button
+              type="button"
+              className="icon-button"
+              onClick={() => {
+                live();
+                void hint(now());
+              }}
+              disabled={busy || hintsLeft === 0}
+              aria-label="Hint"
+            >
+              <Lightbulb size={20} />
             </button>
           </form>
+        )}
+        {(voice.partial || heard) && !done && (
+          <p className="heard">“{voice.partial || heard}”</p>
+        )}
+        {(problem || voice.problem) && (
+          <p className="problem">{problem || voice.problem}</p>
         )}
       </section>
       {explaining && <Explainer onClose={() => setExplaining(false)} />}

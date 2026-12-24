@@ -34,24 +34,14 @@ export function App() {
         <a className="brand handwriting" href="#/">
           TutorPen
         </a>
-        <nav aria-label="View">
-          <a
-            href="#/"
-            className={route.view === 'pupil' ? 'tab tab-on' : 'tab'}
-            aria-current={route.view === 'pupil' ? 'page' : undefined}
-          >
-            Pupil
-          </a>
-          <a
-            href="#/parent"
-            className={route.view === 'parent' ? 'tab tab-on' : 'tab'}
-            aria-current={route.view === 'parent' ? 'page' : undefined}
-          >
-            Parent
-          </a>
-        </nav>
+        <a
+          className="top-link"
+          href={route.view === 'pupil' ? '#/parent' : '#/'}
+        >
+          {route.view === 'pupil' ? 'For parents' : 'Back to the studio'}
+        </a>
         <button
-          className="chip new"
+          className="icon-button new"
           aria-label="New session"
           onClick={() => {
             history.replaceState(null, '', location.pathname);
@@ -59,8 +49,7 @@ export function App() {
             location.hash = '#/';
           }}
         >
-          <Plus size={16} />
-          <span>New session</span>
+          <Plus size={18} />
         </button>
       </header>
       <div hidden={route.view !== 'pupil'} className="view">

@@ -12,6 +12,7 @@ import type * as limits from "../limits.js";
 import type * as parent from "../parent.js";
 import type * as sessions from "../sessions.js";
 import type * as studio from "../studio.js";
+import type * as tutor from "../tutor.js";
 import type * as voice from "../voice.js";
 
 import type {
@@ -25,6 +26,7 @@ declare const fullApi: ApiFromModules<{
   parent: typeof parent;
   sessions: typeof sessions;
   studio: typeof studio;
+  tutor: typeof tutor;
   voice: typeof voice;
 }>;
 

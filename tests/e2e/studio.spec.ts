@@ -19,6 +19,10 @@ test('judge demo runs with one click and the parent can replay it', async ({
   await page.getByRole('button', { name: 'Play the judge demo' }).click();
   // The spoken misconception is caught before any answer is checked.
   await expect(page.getByRole('status')).toContainText('joining two amounts');
+  // The tutor circles that line in its own pen; the pupil's ink is untouched.
+  const pen = page.getByLabel('Tutor’s drawing').first();
+  await expect(pen.locator('path')).not.toHaveCount(0);
+  await expect(pen).toContainText('look here');
   await page.getByRole('button', { name: 'Open the parent replay' }).click();
 
   const evidence = page.getByRole('region', { name: 'Evidence' });
@@ -56,7 +60,10 @@ test('a pupil without a microphone is coached and not called independent after h
   page,
 }) => {
   await page.goto('/');
-  const coach = page.getByRole('status');
+  // Live replies may be worded by Claude, so assert on what the tutor reacted to.
+  const tutor = page.locator('.tutor');
+  const box2 = page.getByLabel('Answer or thinking');
+  const send = page.getByRole('button', { name: 'Send' });
 
   const paper = page.getByRole('img', { name: 'Your working' });
   await paper.scrollIntoViewIfNeeded();
@@ -67,26 +74,26 @@ test('a pupil without a microphone is coached and not called independent after h
   await page.mouse.up();
   await expect(paper.locator('path')).toHaveCount(1);
 
-  await page.getByLabel('Type your thinking').fill('I should not add them');
-  await page.getByRole('button', { name: 'Add thinking' }).click();
+  await box2.fill('I should not add them');
+  await send.click();
   await expect(page.getByText('I should not add them')).toBeVisible();
-  await expect(coach).not.toContainText('joining two amounts');
+  await expect(tutor).toHaveAttribute('data-cue', 'listening');
 
-  await page.getByLabel('My answer').fill('1/4');
-  await page.getByRole('button', { name: 'Check' }).click();
-  await expect(coach).toContainText('taking the fraction away');
-  await page.getByLabel('My answer').fill('hello');
-  await page.getByRole('button', { name: 'Check' }).click();
-  await expect(coach).toContainText('as a fraction');
-  await page.getByLabel('My answer').fill('6/16');
-  await page.getByRole('button', { name: 'Check' }).click();
+  await box2.fill('1/4');
+  await send.click();
+  await expect(tutor).toHaveAttribute('data-cue', 'slip:subtracts');
+  await expect(paper.locator('.tutor-ink path')).toHaveCount(1);
+  await box2.fill('6/16');
+  await send.click();
+  await expect(tutor).toHaveAttribute('data-cue', 'correct');
   await page.getByRole('button', { name: 'Try one on your own' }).click();
   await expect(page.getByRole('heading', { name: /ribbon/ })).toBeVisible();
   await expect(paper.locator('path')).toHaveCount(0);
 
-  await page.getByRole('button', { name: /Hint/ }).click();
-  await page.getByLabel('My answer').fill('1/6');
-  await page.getByRole('button', { name: 'Check' }).click();
+  await page.getByRole('button', { name: 'Hint' }).click();
+  await expect(paper.locator('.tutor-ink')).toContainText('the ribbon');
+  await box2.fill('1/6');
+  await send.click();
   await page.getByRole('button', { name: /Finish and share/ }).click();
   await page.getByRole('button', { name: 'Open the parent replay' }).click();
 

@@ -1,5 +1,6 @@
 import { useRef, useState, type PointerEvent } from 'react';
 import type { Point } from './shared/replay';
+import type { TutorDrawing } from './shared/tutorPen';
 
 export const PAGE_W = 1000;
 export const PAGE_H = 700;
@@ -19,11 +20,14 @@ export function inkPath(points: { x: number; y: number }[]): string {
 export function InkCanvas({
   ink,
   label,
+  tutor,
   now,
   onStroke,
 }: {
   ink: Point[][];
   label: string;
+  /** The tutor's own pen, drawn over the page without touching the ink. */
+  tutor?: TutorDrawing;
   /** Session clock. Leave out, with `onStroke`, for a read-only page. */
   now?: () => number;
   onStroke?: (points: Point[]) => void;
@@ -81,6 +85,29 @@ export function InkCanvas({
         <path key={i} d={inkPath(points)} />
       ))}
       {live.length > 0 && <path d={inkPath(live)} />}
+      {tutor && (
+        <g className="tutor-ink" aria-label="Tutor’s drawing">
+          {tutor.strokes.map((s) => (
+            <path
+              key={s.key}
+              d={inkPath(s.points)}
+              pathLength={1}
+              style={{ animationDelay: `${s.order * 180}ms` }}
+            />
+          ))}
+          {tutor.labels.map((l) => (
+            <text
+              key={l.key}
+              x={l.x}
+              y={l.y}
+              className="handwriting"
+              style={{ animationDelay: `${l.order * 180}ms` }}
+            >
+              {l.text}
+            </text>
+          ))}
+        </g>
+      )}
     </svg>
   );
 }
