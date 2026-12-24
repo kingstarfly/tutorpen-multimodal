@@ -207,7 +207,7 @@ export function safeToSay(text: string, question: Question): boolean {
   const said = text.toLowerCase();
   return (
     text.length > 0 &&
-    text.length <= 260 &&
+    text.length <= 340 &&
     !/[*#_`<>]/.test(text) &&
     !said.includes(question.spoken) &&
     // Any fraction worth the same as the answer, such as 6/16 or "3 / 8".
