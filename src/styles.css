@@ -342,12 +342,16 @@ select {
   border-radius: 10px;
   border: 1px solid var(--border);
   overflow: hidden;
-  background: repeating-linear-gradient(#fffefa, #fffefa 31px, #d5dfe9 32px);
+  background: #f4f3ec;
   display: flex;
+  container-type: size;
 }
+/* The sheet keeps the page's 10:7 shape, so ink lands where it was written. */
 .ink {
-  width: 100%;
-  height: 100%;
+  width: min(100cqw, 100cqh * 10 / 7);
+  height: min(100cqh, 100cqw * 7 / 10);
+  margin: auto;
+  background: repeating-linear-gradient(#fffefa, #fffefa 31px, #d5dfe9 32px);
   display: block;
 }
 .ink-live {

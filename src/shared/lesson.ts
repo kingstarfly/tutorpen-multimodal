@@ -113,8 +113,9 @@ const SPOKEN: [MisconceptionId, RegExp][] = [
   ['adds', /\b(add|adds|adding|added|plus|sum)\b/],
   ['subtracts', /\b(take away|takes away|minus|subtract|subtracting)\b/],
 ];
+// A rejection sits right before the operation: "not add", "no need to add".
 const NEGATION =
-  /\b(not|no|never|without|won't|instead of|rather than|shouldn't|don't|doesn't|isn't|can't)\b/;
+  /\b(not|no|never|won't|instead of|rather than|shouldn't|don't|doesn't|isn't|can't)\s+((need|have|going|want|supposed|meant)\s+)?(to\s+)?((just|really|be)\s+)?$/;
 
 /**
  * Misconceptions a pupil voices while thinking aloud. A clause that rejects the
@@ -126,7 +127,7 @@ export function spokenMisconceptions(text: string): MisconceptionId[] {
     for (const [id, pattern] of SPOKEN) {
       const hit = clause.match(pattern);
       if (!hit || hit.index === undefined) continue;
-      if (NEGATION.test(clause.slice(0, hit.index + hit[0].length))) continue;
+      if (NEGATION.test(clause.slice(0, hit.index))) continue;
       found.add(id);
       break;
     }

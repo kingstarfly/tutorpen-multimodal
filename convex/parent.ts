@@ -44,7 +44,7 @@ async function claudeSummary(facts: string): Promise<string | null> {
       model: CLAUDE_MODEL,
       max_tokens: 160,
       system:
-        'You write a short note to a parent about one maths practice session. Use only the facts given. Two or three plain sentences, under 60 words. No praise words, no exclamation marks, no advice beyond one concrete next step. Never claim the child has mastered anything.',
+        'You write a short note to a parent about one maths practice session. Use only the facts given. Two or three plain sentences, under 60 words. No praise words, no exclamation marks, no advice beyond one concrete next step. Never claim the child has mastered anything, and do not promise future lessons. Plain text only: no heading, no markdown.',
       messages: [{ role: 'user', content: facts }],
     }),
   });
@@ -56,7 +56,7 @@ async function claudeSummary(facts: string): Promise<string | null> {
     content?: { type: string; text?: string }[];
   };
   const text = body.content?.find((c) => c.type === 'text')?.text?.trim();
-  return text && text.length <= 600 && !/master/i.test(text) ? text : null;
+  return text && text.length <= 600 && !/master|[*#]/i.test(text) ? text : null;
 }
 
 /** Closes the loop with the parent once the retry question has been tried. */

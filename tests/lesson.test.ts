@@ -68,6 +68,10 @@ describe('think aloud', () => {
   });
   it('still flags the operation after an unrelated negation', () => {
     expect(spokenMisconceptions('I am not sure. I add them')).toEqual(['adds']);
+    expect(spokenMisconceptions('Without a calculator I add them')).toEqual([
+      'adds',
+    ]);
+    expect(spokenMisconceptions('I am not sure I add them')).toEqual(['adds']);
   });
 });
 
