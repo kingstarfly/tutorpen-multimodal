@@ -104,7 +104,7 @@ export const say = action({
     const clip = (text: string, max: number) => text.trim().slice(0, max);
     const turns: Turn[] = (args.turns ?? [])
       .slice(-8)
-      .map((t) => ({ who: t.who, text: clip(t.text, 300) }));
+      .map((t) => ({ who: t.who, text: clip(t.text, 340) }));
     const page =
       args.page &&
       args.page.length <= MAX_PAGE &&
@@ -191,7 +191,8 @@ export const say = action({
         // Usually the pupil guessed the answer and the reply echoed it.
         return args.kind === 'chat' &&
           args.said &&
-          !safeToSay(args.said, question)
+          (/\d+\s*\/\s*\d+/.test(args.said) ||
+            args.said.toLowerCase().includes(question.spoken))
           ? 'I can’t say yet. Send it as your answer and I’ll check it with you.'
           : null;
       }
