@@ -77,7 +77,7 @@ export const say = action({
       turns.length &&
         `Conversation so far:\n${turns.map((t) => `${t.who === 'pupil' ? 'Pupil' : 'You'}: ${t.text}`).join('\n')}`,
       args.drawn && `Your orange pen on the page: ${clip(args.drawn, 300)}`,
-      !page && 'No picture of the page this time.',
+      !page && 'Their page is still blank: nothing is written on it yet.',
     ];
     const happened =
       cue.kind === 'chat'
