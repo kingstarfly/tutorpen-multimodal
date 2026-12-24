@@ -1,2 +1,2 @@
 # tutorpen-multimodal
-TutorPen Build Break Iteration 3: Multimodal TutorPen with Convex, AssemblyAI Think Aloud voice+ink, Parent Ink Replay, and Misconception Radar.
+TutorPen: a maths tutor that listens to a pupil think aloud while they write, answers out loud, and marks the exact line on their page in its own pen. Convex, AssemblyAI, Claude, Sentry. See hackathon.md.

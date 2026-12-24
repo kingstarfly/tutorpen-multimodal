@@ -5,7 +5,7 @@ import { MISCONCEPTIONS } from '../src/shared/lesson';
 import { TRANSFER_COPY, pauses, radar, transfer } from '../src/shared/replay';
 import { spend } from './limits';
 
-export const CLAUDE_MODEL = 'claude-haiku-4-5';
+export const CLAUDE_MODEL = 'claude-sonnet-5-6';
 
 export const record = internalMutation({
   args: {

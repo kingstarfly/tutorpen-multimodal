@@ -28,9 +28,20 @@ export const MISCONCEPTION_IDS = Object.keys(
   MISCONCEPTIONS,
 ) as MisconceptionId[];
 
+/** The bar the tutor sketches: `shaded` of `parts`, then each cut in `cuts`. */
+export type BarModel = {
+  parts: number;
+  shaded: number;
+  cuts: number;
+  label: string;
+};
+
 export type Question = {
   prompt: string;
   answer: string;
+  /** The answer as it is said aloud, so the tutor's voice never gives it away. */
+  spoken: string;
+  model: BarModel;
   hints: string[];
   wrong: Record<string, MisconceptionId>;
 };
@@ -48,6 +59,8 @@ export const LESSON: {
     prompt:
       'Mei has 3/4 of a pizza. She gives 1/2 of her piece to Arun. What fraction of the whole pizza does Arun get?',
     answer: '3/8',
+    spoken: 'three eighths',
+    model: { parts: 4, shaded: 3, cuts: 2, label: 'Mei’s piece' },
     hints: [
       'Say the question in your own words. Whose piece is being split?',
       'Draw the pizza in quarters and shade Mei’s piece. Now cut every quarter in half.',
@@ -64,6 +77,8 @@ export const LESSON: {
     prompt:
       'A ribbon is 2/3 m long. Jia uses 1/4 of the ribbon for a card. How long is the piece she uses?',
     answer: '1/6',
+    spoken: 'one sixth',
+    model: { parts: 3, shaded: 2, cuts: 4, label: 'the ribbon' },
     hints: [
       'Which amount is being split: a whole metre, or the ribbon?',
       'Draw the ribbon in thirds, then cut each third into four.',
@@ -139,3 +154,46 @@ export const soundsLikeSelfCorrection = (text: string) =>
   /\b(wait|oops|actually|no no|i mean|that's wrong|that is wrong)\b/i.test(
     text,
   );
+
+/** What the tutor reacts to. Only these labels, never the pupil's words, reach the model. */
+export type Cue =
+  | { kind: 'slip'; misconception: MisconceptionId | null }
+  | { kind: 'fixed' }
+  | { kind: 'correct' };
+
+export const WELCOME =
+  'Hi, I’m your tutor. Write your working on the page and tell me what you’re thinking.';
+export const NEW_QUESTION =
+  'A new question, on your own this time. Talk me through it as you write.';
+export const LISTENING = [
+  'Mm-hm. Keep going.',
+  'Okay. What comes next?',
+  'I’m with you. Show me on the page.',
+];
+
+/** The tutor's authored line for a cue: the fallback, and the brief for Claude. */
+export function tutorLine(cue: Cue, phase: Phase): string {
+  if (cue.kind === 'fixed') return 'Good catch. Show me the new working.';
+  if (cue.kind === 'correct')
+    return phase === 'guided'
+      ? 'Yes, that’s it. Now try one on your own, with no hints.'
+      : 'Yes, that’s right. Your grown-up can replay how you got there.';
+  return cue.misconception
+    ? MISCONCEPTIONS[cue.misconception].nudge
+    : 'Not yet. Read the question again and say what is being split.';
+}
+
+/** A model reply is spoken only if it is short, plain and keeps the answer back. */
+export function safeToSay(text: string, question: Question): boolean {
+  const said = text.toLowerCase();
+  return (
+    text.length > 0 &&
+    text.length <= 260 &&
+    !/[*#_`<>]/.test(text) &&
+    !said.includes(question.spoken) &&
+    // Any fraction worth the same as the answer, such as 6/16 or "3 / 8".
+    !(said.match(/\d+\s*\/\s*\d+/g) ?? []).some(
+      (f) => reduce(f) === reduce(question.answer),
+    )
+  );
+}

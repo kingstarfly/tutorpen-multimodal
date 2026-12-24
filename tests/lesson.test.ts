@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { demoScript } from '../src/shared/demo';
 import {
   LESSON,
+  MISCONCEPTION_IDS,
   checkAnswer,
   reduce,
+  safeToSay,
+  tutorLine,
   soundsLikeSelfCorrection,
   spokenMisconceptions,
 } from '../src/shared/lesson';
@@ -16,6 +19,7 @@ import {
   type Stroke,
   type TimelineEvent,
 } from '../src/shared/replay';
+import { lineOf, tutorDrawing, tutorStateAt } from '../src/shared/tutorPen';
 
 const ev = (e: Partial<TimelineEvent> & Pick<TimelineEvent, 'kind' | 'atMs'>) =>
   ({ phase: 'guided', text: '', ...e }) as TimelineEvent;
@@ -166,5 +170,106 @@ describe('judge demo', () => {
           expect(p.y).toBeLessThanOrEqual(700);
         }
     expect(steps.at(-1)?.type).toBe('finish');
+  });
+});
+
+describe('tutor pen', () => {
+  const stroke = (x: number, y: number) => [
+    { x, y },
+    { x: x + 40, y: y + 60 },
+  ];
+  const ink = [stroke(100, 100), stroke(200, 110), stroke(100, 300)];
+
+  it('circles only the line with the slip and leaves the ink alone', () => {
+    expect(lineOf(ink, 1)).toEqual({ x: 100, y: 100, w: 140, h: 70 });
+    const before = JSON.stringify(ink);
+    const drawing = tutorDrawing(
+      ink,
+      { slipAt: 1, stage: 0, solved: false },
+      LESSON.guided.model,
+    );
+    expect(drawing.strokes.map((s) => s.key)).toEqual(['circle-1']);
+    expect(drawing.labels.map((l) => l.text)).toEqual(['look here']);
+    expect(JSON.stringify(ink)).toBe(before);
+    for (const p of drawing.strokes.flatMap((s) => s.points)) {
+      expect(p.x).toBeGreaterThanOrEqual(0);
+      expect(p.x).toBeLessThanOrEqual(1000);
+      expect(p.y).toBeLessThanOrEqual(700);
+    }
+  });
+
+  it('draws nothing for a line that was rubbed out, and ticks a solved page', () => {
+    const none = { slipAt: 5, stage: 0, solved: false };
+    expect(tutorDrawing(ink, none, LESSON.guided.model).strokes).toEqual([]);
+    const solved = { slipAt: 1, stage: 2, solved: true };
+    expect(
+      tutorDrawing(ink, solved, LESSON.guided.model).strokes.map((s) => s.key),
+    ).toEqual(['tick']);
+  });
+
+  it('sketches the bar on a hint and cuts it on the next', () => {
+    const keys = (stage: number) =>
+      tutorDrawing(
+        ink,
+        { slipAt: null, stage, solved: false },
+        LESSON.retry.model,
+      ).strokes.map((s) => s.key);
+    expect(keys(1)).toEqual(['bar', 'part-1', 'part-2', 'shade']);
+    expect(keys(2)).toEqual([...keys(1), 'cut-1', 'cut-2', 'cut-3']);
+  });
+
+  it('replays the tutor pen from stored events', () => {
+    const strokes = [
+      { phase: 'guided' as const, startMs: 100, endMs: 200, points: [] },
+      {
+        phase: 'guided' as const,
+        startMs: 300,
+        endMs: 400,
+        points: [],
+        erasedAtMs: 900,
+      },
+    ];
+    const events = [
+      {
+        phase: 'guided' as const,
+        atMs: 500,
+        kind: 'answer' as const,
+        text: '5/4',
+        correct: false,
+      },
+      { phase: 'guided' as const, atMs: 700, kind: 'hint' as const, text: '' },
+    ];
+    expect(tutorStateAt(strokes, events, 'guided', 400).slipAt).toBeNull();
+    expect(tutorStateAt(strokes, events, 'guided', 800)).toEqual({
+      slipAt: 1,
+      stage: 1,
+      solved: false,
+    });
+    expect(tutorStateAt(strokes, events, 'guided', 1000).slipAt).toBeNull();
+    // A slip after the rub-out lands on the working that is still there.
+    const later = [{ ...events[0], atMs: 950 }];
+    expect(tutorStateAt(strokes, later, 'guided', 1000).slipAt).toBe(0);
+  });
+});
+
+describe('tutor voice', () => {
+  it('refuses a model reply that gives the answer away or is not plain speech', () => {
+    const q = LESSON.guided;
+    expect(
+      safeToSay('Look at the line I circled. What is being split?', q),
+    ).toBe(true);
+    expect(safeToSay('It is 3/8.', q)).toBe(false);
+    expect(safeToSay('So you get three eighths!', q)).toBe(false);
+    expect(safeToSay('That makes 6 / 16 of it.', q)).toBe(false);
+    expect(safeToSay('**Look** here', q)).toBe(false);
+    expect(safeToSay('Mei has 3/4 of a pizza, look again.', q)).toBe(true);
+    for (const id of MISCONCEPTION_IDS)
+      for (const phase of ['guided', 'retry'] as const)
+        expect(
+          safeToSay(
+            tutorLine({ kind: 'slip', misconception: id }, phase),
+            LESSON[phase],
+          ),
+        ).toBe(true);
   });
 });

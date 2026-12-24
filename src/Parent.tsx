@@ -5,6 +5,7 @@ import { api } from '../convex/_generated/api';
 import type { Id } from '../convex/_generated/dataModel';
 import { mySessions } from './mine';
 import { InkCanvas } from './InkCanvas';
+import { tutorDrawing, tutorStateAt } from './shared/tutorPen';
 import { LESSON, MISCONCEPTIONS } from './shared/lesson';
 import {
   TRANSFER_COPY,
@@ -154,13 +155,14 @@ export function Parent({
     return (
       <main className="book">
         <p className="empty">
-          No sessions yet. Open the Pupil studio and play the judge demo.
+          No sessions yet. Open the studio and play the judge demo.
         </p>
       </main>
     );
 
   const { strokes, utterances, events } = data;
   const phase = phaseAt(events, t);
+  const page = inkAt(strokes, phase, t);
   const stops = pauses(strokes, utterances, events);
   const rows = radar(events);
   const verdict = transfer(events);
@@ -234,7 +236,12 @@ export function Parent({
         <p className="replay-question">{LESSON[phase].prompt}</p>
         <div className="paper">
           <InkCanvas
-            ink={inkAt(strokes, phase, t)}
+            ink={page}
+            tutor={tutorDrawing(
+              page,
+              tutorStateAt(strokes, events, phase, t),
+              LESSON[phase].model,
+            )}
             label="Replay of the pupil’s working"
           />
           <p className="spoken" hidden={!speaking && !thinking}>
